@@ -73,7 +73,8 @@ the session already provides is used unchanged.
 If composition still does not work, check that the input method runs with its
 X11/XIM frontend. For fcitx5, `fcitx5-remote --check -x` exits non-zero when it
 is not; restarting `fcitx5` from the session usually fixes it. The candidate
-window is drawn by the input method, so it follows its own theme.
+window is drawn by the input method, so it follows its own theme; fat reports
+the caret position on every move so the candidates appear next to it.
 
 ## Shortcuts
 

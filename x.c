@@ -255,6 +255,7 @@ static Pixmap trailbackup;
 static int backupw, backuph;
 static XRenderPictFormat *trailmask;
 static XRenderColor trailcolor;
+static int cursorcx, cursorcy;
 static XRectangle traildamage;
 
 /* Font Ring Cache */
@@ -1308,6 +1309,8 @@ ximopen(Display *dpy)
 		fprintf(stderr, "XSetIMValues: "
 		                "Could not set XNDestroyCallback.\n");
 
+	if (xw.ime.spotlist)
+		XFree(xw.ime.spotlist);
 	xw.ime.spotlist = XVaCreateNestedList(0, XNSpotLocation, &xw.ime.spot,
 	                                      NULL);
 
@@ -1343,6 +1346,7 @@ ximdestroy(XIM xim, XPointer client, XPointer call)
 	XRegisterIMInstantiateCallback(xw.dpy, NULL, NULL, NULL,
 	                               ximinstantiate, NULL);
 	XFree(xw.ime.spotlist);
+	xw.ime.spotlist = NULL;
 }
 
 int
@@ -1807,6 +1811,9 @@ xdrawcursor(int cx, int cy, Glyph g)
 {
 	Color drawcol;
 	int x = borderpx + cx * win.cw, y = borderpx + cy * win.ch;
+
+	cursorcx = cx;
+	cursorcy = cy;
 	int thick = MIN(cursorthickness, (unsigned)MIN(win.cw, win.ch));
 	TrailRect head = {x, y, g.mode & ATTR_WIDE ? 2 * win.cw : win.cw, win.ch};
 	double now;
@@ -2115,6 +2122,14 @@ xximspot(int x, int y)
 	xw.ime.spot.x = borderpx + x * win.cw;
 	xw.ime.spot.y = borderpx + (y + 1) * win.ch;
 
+	/*
+	 * XIM copies the point into the nested list, so moving the caret means
+	 * rebuilding it; reusing the list would leave the candidate window at the
+	 * position it had when the list was created.
+	 */
+	XFree(xw.ime.spotlist);
+	xw.ime.spotlist = XVaCreateNestedList(0, XNSpotLocation, &xw.ime.spot,
+	                                      NULL);
 	XSetICValues(xw.ime.xic, XNPreeditAttributes, xw.ime.spotlist, NULL);
 }
 
@@ -2213,6 +2228,8 @@ focus(XEvent *ev)
 			XSetICFocus(xw.ime.xic);
 		win.mode |= MODE_FOCUSED;
 		xseturgency(0);
+		/* Give the input method a sane caret position before the first key. */
+		xximspot(cursorcx, cursorcy);
 		if (IS_SET(MODE_FOCUS))
 			ttywrite("\033[I", 3, 0);
 	} else {

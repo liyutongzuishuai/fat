@@ -8,6 +8,9 @@
   clients.
 - Respect an `XMODIFIERS` value the session already set.
 - Ask the input method for its extra event requirements (`XNFilterEvents`).
+- Report the caret position on every cursor move, so the input method's
+  candidate window follows the text cursor instead of staying wherever the
+  caret was when the window opened.
 
 ## 0.2.0
 
