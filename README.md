@@ -14,6 +14,7 @@ fat (*fuck al termial*) is a terminal emulator built on [suckless st](https://st
 - **Cursor trail:** the cursor moves immediately, and the trail tapers and fades over up to 220 ms. It schedules no animation frames at rest.
 - **Foot-inspired defaults:** a frameless window, dark Starlight colors, a 60%-opaque default background, and BitstromWera Nerd Font Mono at 20 pt if installed. An ordinary monospace font works as a fallback. Foot is not a dependency.
 - **Scrollback:** the main screen retains up to 1,000 lines. Use the wheel or <kbd>Shift</kbd> + <kbd>Page Up</kbd>/<kbd>Page Down</kbd>; typing or pasting returns to live output.
+- **Input methods:** composed input works with fcitx5 or ibus over XIM, even when the session only exported the input method to Wayland clients.
 
 ## Build and run
 
@@ -60,6 +61,19 @@ kitten icat --transfer-mode=stream ./image.png
 ```
 
 fat supports the direct-stream subset of the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/), including detection, chunking, zlib compression, reusable placements, and deletion. `kitten` is only an example client. Disk and shared-memory transfer modes are not supported; graphics escape sequences never open local image files. Animation, Unicode placeholders, relative placements, and indexed-color images are not supported either. The Kitty keyboard protocol and Sixel are separate protocols and are not implemented.
+
+## Input methods
+
+fat talks to a running input method over XIM. Wayland sessions often export
+`GTK_IM_MODULE` and `QT_IM_MODULE` but not `XMODIFIERS`, which is all an X11
+client needs, so fat looks for a registered XIM server itself and sets
+`XMODIFIERS=@im=fcitx` or `@im=ibus` when the session left it unset. A value
+the session already provides is used unchanged.
+
+If composition still does not work, check that the input method runs with its
+X11/XIM frontend. For fcitx5, `fcitx5-remote --check -x` exits non-zero when it
+is not; restarting `fcitx5` from the session usually fixes it. The candidate
+window is drawn by the input method, so it follows its own theme.
 
 ## Shortcuts
 

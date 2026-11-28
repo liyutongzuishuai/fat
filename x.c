@@ -168,6 +168,8 @@ static void xdrawglyph(Glyph, int, int, XRenderColor *);
 static void xclear(int, int, int, int);
 static int xgeommasktogravity(int);
 static int ximopen(Display *);
+static void ximdetect(void);
+static void xicfilterevents(void);
 static void ximinstantiate(Display *, XPointer, XPointer);
 static void ximdestroy(XIM, XPointer, XPointer);
 static int xicdestroy(XIC, XPointer, XPointer);
@@ -1247,12 +1249,57 @@ xunloadfonts(void)
 	xunloadfont(&dc.ibfont);
 }
 
+/*
+ * Wayland sessions do not necessarily export XMODIFIERS to X11 clients, and
+ * without it Xlib never reaches a running input method. Look for a registered
+ * XIM server when the session did not name one.
+ */
+static void
+ximdetect(void)
+{
+	static const struct {
+		const char *server, *name;
+	} ims[] = {
+		{ "@server=fcitx", "fcitx" },
+		{ "@server=ibus",  "ibus"  },
+	};
+	const char *modifiers = getenv("XMODIFIERS");
+	char value[32];
+	size_t i;
+
+	if (modifiers && strstr(modifiers, "@im="))
+		return;
+	for (i = 0; i < LEN(ims); i++) {
+		if (XGetSelectionOwner(xw.dpy,
+		        XInternAtom(xw.dpy, ims[i].server, False)) == None)
+			continue;
+		snprintf(value, sizeof(value), "@im=%s", ims[i].name);
+		if (!setenv("XMODIFIERS", value, 1))
+			XSetLocaleModifiers("");
+		return;
+	}
+}
+
+/* Input methods that need extra events deliver them as XNFilterEvents. */
+static void
+xicfilterevents(void)
+{
+	long events = 0;
+
+	if (!xw.ime.xic || XGetICValues(xw.ime.xic, XNFilterEvents, &events, NULL) ||
+	    !events)
+		return;
+	xw.attrs.event_mask |= (unsigned long)events;
+	XChangeWindowAttributes(xw.dpy, xw.win, CWEventMask, &xw.attrs);
+}
+
 int
 ximopen(Display *dpy)
 {
 	XIMCallback imdestroy = { .client_data = NULL, .callback = ximdestroy };
 	XICCallback icdestroy = { .client_data = NULL, .callback = xicdestroy };
 
+	ximdetect();
 	xw.ime.xim = XOpenIM(xw.dpy, NULL, NULL, NULL);
 	if (xw.ime.xim == NULL)
 		return 0;
@@ -1268,11 +1315,15 @@ ximopen(Display *dpy)
 		xw.ime.xic = XCreateIC(xw.ime.xim, XNInputStyle,
 		                       XIMPreeditNothing | XIMStatusNothing,
 		                       XNClientWindow, xw.win,
+		                       XNFocusWindow, xw.win,
 		                       XNDestroyCallback, &icdestroy,
 		                       NULL);
 	}
-	if (xw.ime.xic == NULL)
+	if (xw.ime.xic == NULL) {
 		fprintf(stderr, "XCreateIC: Could not create input context.\n");
+	} else {
+		xicfilterevents();
+	}
 
 	return 1;
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1
+
+- Find a running fcitx5 or ibus XIM server and set `XMODIFIERS` when the
+  session does not export it, so Chinese and other composed input works in
+  X11 and XWayland sessions that only configure the input method for Wayland
+  clients.
+- Respect an `XMODIFIERS` value the session already set.
+- Ask the input method for its extra event requirements (`XNFilterEvents`).
+
 ## 0.2.0
 
 - Foot-inspired dark palette, Fontconfig font selection, frameless windows, and per-pixel background transparency.

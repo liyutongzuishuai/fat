@@ -33,6 +33,25 @@ If the host already has `st-256color`, `FAT_TERM=st-256color fat` is an alternat
 
 Select Kitty direct streaming in the client. For `kitten icat`, use `--transfer-mode=stream`. fat rejects file and shared-memory transfers and does not support Sixel or the full Kitty graphics protocol. Scrollback shows the text history; return to the live screen to see inline images.
 
+## Why does my input method not work?
+
+fat speaks XIM. Under a Wayland session, applications that only target native
+Wayland clients often leave `XMODIFIERS` unset, which makes XIM clients fall
+back to plain keyboard input. fat compensates by looking for a registered XIM
+server and exporting the matching `@im=` name itself; it never overrides a
+value the session already set.
+
+If composed input still fails, verify that the input method actually runs its
+X11/XIM frontend:
+
+```sh
+fcitx5-remote --check -x; echo $?    # 0 means an X11-capable fcitx5 is running
+```
+
+Restarting `fcitx5` from the session normally restores it. For ibus, make sure
+`ibus-daemon` runs with `--xim` and that the engine is installed and selected
+(`ibus list-engine`, `ibus engine`).
+
 ## Where is the configuration?
 
 `make` copies [the defaults](../config.def.h) to `config.h` if it doesn't exist. Edit that generated file, then rebuild. fat does not parse Foot's configuration. Its scrollback does not implement interactive search or line reflow on resize.

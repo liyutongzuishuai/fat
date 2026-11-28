@@ -33,6 +33,8 @@ tic -x -o "$HOME/.terminfo" fat.info
 | `Shift` + `Insert` 或鼠标中键 | 粘贴主选区 |
 | `Ctrl` + `Shift` + `N` | 在当前目录开新终端（Linux） |
 
+**输入法**：fat 通过 XIM 连接输入法。Wayland 会话常常只导出 `GTK_IM_MODULE`、`QT_IM_MODULE`，却没有导出 X11 客户端需要的 `XMODIFIERS`，因此 fat 会自己查找已注册的 XIM 服务，在会话未设置时补上 `XMODIFIERS=@im=fcitx` 或 `@im=ibus`；会话已设置的值不会被覆盖。若仍不能输入中文，请确认输入法以 X11/XIM 前端运行（fcitx5 可用 `fcitx5-remote --check -x` 检查，未通过时重新启动 `fcitx5` 通常即可）。候选窗口由输入法自己绘制。
+
 在 fat 内可以用 `kitten icat --transfer-mode=stream ./image.png` 查看图片。支持 PNG、RGB、RGBA 的静态直传；不支持本地文件/共享内存传输模式、图片动画或 Unicode 占位符。fat 不需要安装 `kitten` 才能运行。
 
 用 `fat -N` 临时关闭拖尾、`fat -A 1` 关闭透明，或 `fat -f 'monospace:size=14'` 覆盖字体。构建后可修改生成的 `config.h` 并重新编译。Niri 模糊由合成器处理，见 [Niri 配置示例](docs/faq.md#how-do-i-get-background-blur-in-niri)。

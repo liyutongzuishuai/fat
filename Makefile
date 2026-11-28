@@ -7,7 +7,7 @@ include config.mk
 SRC = st.c x.c graphics.c trail.c
 OBJ = $(SRC:.c=.o)
 HDR = arg.h st.h win.h graphics.h trail.h
-TESTS = tests/trail.c tests/smoke.py
+TESTS = tests/trail.c tests/smoke.py tests/ime.py
 TERMS = fat fat-mono fat-256color fat-meta fat-meta-256color fat-bs fat-bs-256color
 
 all: fat
@@ -35,6 +35,7 @@ tests/trail-test: tests/trail.c trail.c trail.h config.mk
 
 check-x11: fat check
 	xvfb-run -a python3 tests/smoke.py ./fat
+	python3 tests/ime.py ./fat
 
 clean:
 	rm -f fat $(OBJ) tests/trail-test fat-$(VERSION).tar.gz
