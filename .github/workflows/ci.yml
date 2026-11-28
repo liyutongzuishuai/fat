@@ -1,0 +1,31 @@
+name: Build and test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  x11:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libx11-dev libxft-dev libxrender-dev \
+            libfontconfig-dev libfreetype-dev libpng-dev zlib1g-dev \
+            ncurses-bin xvfb xauth python3 fonts-liberation libxtst6
+      - name: Build and test under Xvfb
+        run: make -j2 check-x11
+      - name: Check staged install
+        run: |
+          make DESTDIR="$RUNNER_TEMP/fat-stage" install
+          TERMINFO="$RUNNER_TEMP/fat-stage/usr/local/share/terminfo" infocmp fat-256color
+          "$RUNNER_TEMP/fat-stage/usr/local/bin/fat" -v

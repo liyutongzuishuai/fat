@@ -1,0 +1,201 @@
+.TH FAT 1 fat\-VERSION
+.SH NAME
+fat \- lightweight X11 terminal
+.SH SYNOPSIS
+.B fat
+.RB [ \-aivN ]
+.RB [ \-A
+.IR opacity ]
+.RB [ \-c
+.IR class ]
+.RB [ \-f
+.IR font ]
+.RB [ \-g
+.IR geometry ]
+.RB [ \-n
+.IR name ]
+.RB [ \-o
+.IR iofile ]
+.RB [ \-T
+.IR title ]
+.RB [ \-t
+.IR title ]
+.RB [ \-l
+.IR line ]
+.RB [ \-w
+.IR windowid ]
+.RB [[ \-e ]
+.IR command
+.RI [ arguments ...]]
+.PP
+.B fat
+.RB [ \-aivN ]
+.RB [ \-A
+.IR opacity ]
+.RB [ \-c
+.IR class ]
+.RB [ \-f
+.IR font ]
+.RB [ \-g
+.IR geometry ]
+.RB [ \-n
+.IR name ]
+.RB [ \-o
+.IR iofile ]
+.RB [ \-T
+.IR title ]
+.RB [ \-t
+.IR title ]
+.RB [ \-w
+.IR windowid ]
+.RB \-l
+.IR line
+.RI [ stty_args ...]
+.SH DESCRIPTION
+.B fat
+is a lightweight X11 terminal based on st, with Kitty static graphics and a
+configurable cursor trail. Its default appearance and common shortcuts
+follow a Foot-style profile.
+.SH OPTIONS
+.TP
+.BI \-A " opacity"
+Set default background opacity between 0 and 1 (default 0.60).
+Text and explicit cell backgrounds remain opaque.
+Transparency requires an ARGB visual and a compositor.
+.TP
+.B \-N
+Disable the cursor trail for this window.
+.TP
+.B \-a
+disable alternate screens in terminal
+.TP
+.BI \-c " class"
+defines the window class (default fat).
+.TP
+.BI \-f " font"
+defines the
+.I font
+to use when fat is run.
+.TP
+.BI \-g " geometry"
+defines the X11 geometry string.
+The form is [=][<cols>{xX}<rows>][{+-}<xoffset>{+-}<yoffset>]. See
+.BR XParseGeometry (3)
+for further details.
+.TP
+.B \-i
+will fixate the position given with the -g option.
+.TP
+.BI \-n " name"
+defines the window instance name (default fat).
+.TP
+.BI \-o " iofile"
+writes all the I/O to
+.I iofile.
+This feature is useful when recording fat sessions. A value of "-" means
+standard output.
+.TP
+.BI \-T " title"
+defines the window title (default 'fat').
+.TP
+.BI \-t " title"
+defines the window title (default 'fat').
+.TP
+.BI \-w " windowid"
+embeds fat within the window identified by
+.I windowid
+.TP
+.BI \-l " line"
+use a tty
+.I line
+instead of a pseudo terminal.
+.I line
+should be a (pseudo-)serial device (e.g. /dev/ttyS0 on Linux for serial port
+0).
+When this flag is given
+remaining arguments are used as flags for
+.BR stty(1).
+By default fat initializes the serial line to 8 bits, no parity, 1 stop bit
+and a 38400 baud rate. The speed is set by appending it as last argument
+(e.g. 'fat -l /dev/ttyS0 115200'). Arguments before the last one are
+.BR stty(1)
+flags. If you want to set odd parity on 115200 baud use for example 'fat -l
+/dev/ttyS0 parenb parodd 115200'. Set the number of bits by using for
+example 'fat -l /dev/ttyS0 cs7 115200'. See
+.BR stty(1)
+for more arguments and cases.
+.TP
+.B \-v
+prints version information, then exits.
+.TP
+.BI \-e " command " [ " arguments " "... ]"
+fat executes
+.I command
+instead of the shell.  If this is used it
+.B must be the last option
+on the command line, as in xterm / rxvt.
+This option is only intended for compatibility,
+and all the remaining arguments are used as a command
+even without it.
+.SH SHORTCUTS
+.TP
+.B Break
+Send a break in the serial line.
+Break key is obtained in PC keyboards
+pressing at the same time control and pause.
+.TP
+.B Ctrl-Print Screen
+Toggle if fat should print to the
+.I iofile.
+.TP
+.B Shift-Print Screen
+Print the full screen to the
+.I iofile.
+.TP
+.B Print Screen
+Print the selection to the
+.I iofile.
+.TP
+.B Shift-Page Up, Shift-Page Down
+Scroll up or down one page in the primary screen history.
+.TP
+.B Mouse wheel
+Scroll three lines in the primary screen history.
+.TP
+.B Ctrl-Plus, Ctrl-Equal, Ctrl-Minus, Ctrl-Mouse wheel
+Adjust font size by 0.5 points.
+.TP
+.B Ctrl-0
+Reset to default font size.
+.TP
+.B Ctrl-Shift-n
+Open another terminal in the current working directory on Linux.
+.TP
+.B Shift-Insert, Ctrl-Shift-y, middle mouse button
+Paste from the primary selection.
+.TP
+.B Ctrl-Shift-c
+Copy the selected text to the clipboard selection.
+.TP
+.B Ctrl-Shift-v
+Paste from the clipboard selection.
+.SH CUSTOMIZATION
+.B fat
+can be customized by creating a custom config.h and (re)compiling the source
+code. This keeps it fast, secure and simple.
+.SH ENVIRONMENT
+.TP
+.B FAT_TERM
+Overrides the TERM passed to the child process (default fat-256color).
+.SH AUTHORS
+See the LICENSE file for the authors.
+.SH LICENSE
+See the LICENSE file for the terms of redistribution.
+.SH SEE ALSO
+.BR tabbed (1),
+.BR utmp (1),
+.BR stty (1),
+.BR scroll (1)
+.SH BUGS
+Report reproducible bugs in the GitHub issue tracker.
+

@@ -1,0 +1,40 @@
+# fat
+
+**带 Kitty 图片和光标拖尾的轻量终端。**
+
+[English](README.md) · [常见问题](docs/faq.md) · [更新记录](CHANGELOG.md)
+
+fat（*fuck al termial*）基于 [suckless st](https://st.suckless.org/)，运行于 Linux 的 X11 或 XWayland，不依赖 OpenGL、GUI 工具包或 Foot。默认采用 Foot 风格：深色 Starlight 配色、无标题栏、60% 不透明的默认背景，以及 20 pt 的 BitstromWera Nerd Font Mono；字体缺失时会回退到等宽字体。光标立即到位，拖尾最长 220 ms，静止时不为动画刷新。
+
+![fat 用 Kitty 图形协议在终端内显示 PNG](docs/preview.png)
+
+## 安装与运行
+
+按 [英文文档](README.md#build-and-run)安装构建依赖，再执行：
+
+```sh
+git clone https://github.com/liyutongzuishuai/fat.git
+cd fat
+make
+tic -x -o "$HOME/.terminfo" fat.info
+./fat
+```
+
+如需装到用户目录，可用 `make PREFIX="$HOME/.local" TERMINFO="$HOME/.terminfo" install`。确保 `$HOME/.local/bin` 在 `PATH` 中。
+
+## 日常操作
+
+| 快捷键 | 用途 |
+| --- | --- |
+| `Ctrl` + `+` / `=`，`Ctrl` + `-` | 放大、缩小字号；每次 0.5 pt |
+| `Ctrl` + `0` | 恢复默认字号 |
+| 滚轮，`Shift` + `Page Up` / `Page Down` | 回看主屏历史，最多保留 1,000 行 |
+| `Ctrl` + `Shift` + `C` / `V` | 复制、粘贴 |
+| `Shift` + `Insert` 或鼠标中键 | 粘贴主选区 |
+| `Ctrl` + `Shift` + `N` | 在当前目录开新终端（Linux） |
+
+在 fat 内可以用 `kitten icat --transfer-mode=stream ./image.png` 查看图片。支持 PNG、RGB、RGBA 的静态直传；不支持本地文件/共享内存传输模式、图片动画或 Unicode 占位符。fat 不需要安装 `kitten` 才能运行。
+
+用 `fat -N` 临时关闭拖尾、`fat -A 1` 关闭透明，或 `fat -f 'monospace:size=14'` 覆盖字体。构建后可修改生成的 `config.h` 并重新编译。Niri 模糊由合成器处理，见 [Niri 配置示例](docs/faq.md#how-do-i-get-background-blur-in-niri)。
+
+`make check-x11` 运行 X11 回归测试。许可证见 [LICENSE](LICENSE)。

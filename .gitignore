@@ -1,0 +1,6 @@
+/config.h
+/fat
+/*.o
+/fat-*.tar.gz
+/tests/trail-test
+/tests/__pycache__/
