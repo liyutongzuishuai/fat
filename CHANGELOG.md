@@ -2,6 +2,8 @@
 
 ## 0.2.1
 
+- Report which development packages are missing, and how to install them,
+  instead of failing with a compiler error about a missing header.
 - Find a running fcitx5 or ibus XIM server and set `XMODIFIERS` when the
   session does not export it, so Chinese and other composed input works in
   X11 and XWayland sessions that only configure the input method for Wayland

@@ -20,6 +20,8 @@ tic -x -o "$HOME/.terminfo" fat.info
 ./fat
 ```
 
+缺少开发包时，`make` 会直接列出缺哪些包以及对应的安装命令，而不是抛出一堆编译器报错。
+
 如需装到用户目录，可用 `make PREFIX="$HOME/.local" TERMINFO="$HOME/.terminfo" install`。确保 `$HOME/.local/bin` 在 `PATH` 中。
 
 ## 日常操作

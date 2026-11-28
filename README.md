@@ -44,6 +44,9 @@ tic -x -o "$HOME/.terminfo" fat.info
 ./fat
 ```
 
+If a development package is missing, `make` prints which ones and the install
+command for your distribution instead of failing inside the compiler.
+
 To install without root (add `$HOME/.local/bin` to your `PATH`):
 
 ```sh

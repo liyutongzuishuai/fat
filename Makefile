@@ -10,7 +10,24 @@ HDR = arg.h st.h win.h graphics.h trail.h
 TESTS = tests/trail.c tests/smoke.py tests/ime.py
 TERMS = fat fat-mono fat-256color fat-meta fat-meta-256color fat-bs fat-bs-256color
 
-all: fat
+PKG_MISSING := $(shell for p in $(PKGS); do $(PKG_CONFIG) --exists $$p 2>/dev/null || echo $$p; done)
+
+all: check-deps fat
+
+check-deps:
+	@if [ -n "$(PKG_MISSING)" ]; then \
+		echo "Cannot build: missing development packages."; \
+		echo "  $(PKG_MISSING)"; \
+		echo ""; \
+		echo "Fedora / RHEL:"; \
+		echo "  sudo dnf install libX11-devel libXft-devel libXrender-devel \\"; \
+		echo "    fontconfig-devel freetype-devel libpng-devel zlib-devel"; \
+		echo ""; \
+		echo "Debian / Ubuntu:"; \
+		echo "  sudo apt install libx11-dev libxft-dev libxrender-dev \\"; \
+		echo "    libfontconfig-dev libfreetype-dev libpng-dev zlib1g-dev"; \
+		exit 1; \
+	fi
 
 config.h:
 	cp config.def.h config.h
@@ -64,4 +81,4 @@ uninstall:
 		rm -f "$(DESTDIR)$(TERMINFO)/f/$$entry" "$(DESTDIR)$(TERMINFO)/66/$$entry" || exit 1; \
 	done
 
-.PHONY: all clean dist install uninstall check check-x11
+.PHONY: all check-deps clean dist install uninstall check check-x11
