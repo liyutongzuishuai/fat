@@ -1,0 +1,91 @@
+# fat
+
+**A small X11 terminal with Kitty images and a cursor trail.**
+
+[简体中文](README.zh-CN.md) · [Troubleshooting](docs/faq.md) · [Changelog](CHANGELOG.md)
+
+fat (*fuck al termial*) is a terminal emulator built on [suckless st](https://st.suckless.org/) for Linux desktops running X11 or XWayland. It pairs a Foot-inspired profile with inline graphics and a fading cursor trail. It uses C, Xft, and XRender, not OpenGL or a GUI toolkit.
+
+![fat displaying a PNG inline with the Kitty graphics protocol](docs/preview.png)
+
+## What it includes
+
+- **Kitty static graphics:** inline PNG, RGB, and RGBA images with transparency, scaling, cropping, layering, and scrolling.
+- **Cursor trail:** the cursor moves immediately, and the trail tapers and fades over up to 220 ms. It schedules no animation frames at rest.
+- **Foot-inspired defaults:** a frameless window, dark Starlight colors, a 60%-opaque default background, and BitstromWera Nerd Font Mono at 20 pt if installed. An ordinary monospace font works as a fallback. Foot is not a dependency.
+- **Scrollback:** the main screen retains up to 1,000 lines. Use the wheel or <kbd>Shift</kbd> + <kbd>Page Up</kbd>/<kbd>Page Down</kbd>; typing or pasting returns to live output.
+
+## Build and run
+
+Install a C compiler, `make`, `pkg-config`, `tic`, and development packages for X11, Xft, XRender, Fontconfig, FreeType, libpng, and zlib.
+
+**Fedora**
+
+```sh
+sudo dnf install gcc make pkgconf-pkg-config ncurses \
+  libX11-devel libXft-devel libXrender-devel fontconfig-devel \
+  freetype-devel libpng-devel zlib-devel
+```
+
+**Debian / Ubuntu**
+
+```sh
+sudo apt install build-essential pkg-config ncurses-bin \
+  libx11-dev libxft-dev libxrender-dev libfontconfig-dev \
+  libfreetype-dev libpng-dev zlib1g-dev
+```
+
+```sh
+git clone https://github.com/liyutongzuishuai/fat.git
+cd fat
+make
+tic -x -o "$HOME/.terminfo" fat.info
+./fat
+```
+
+To install without root (add `$HOME/.local/bin` to your `PATH`):
+
+```sh
+make PREFIX="$HOME/.local" TERMINFO="$HOME/.terminfo" install
+```
+
+fat sets `TERM=fat-256color`. For SSH hosts that don't recognize it, see [the terminfo instructions](docs/faq.md#what-if-a-remote-host-does-not-recognize-fat-256color).
+
+## Show an image
+
+Run inside fat with the `kitten` utility installed:
+
+```sh
+kitten icat --transfer-mode=stream ./image.png
+```
+
+fat supports the direct-stream subset of the [Kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/), including detection, chunking, zlib compression, reusable placements, and deletion. `kitten` is only an example client. Disk and shared-memory transfer modes are not supported; graphics escape sequences never open local image files. Animation, Unicode placeholders, relative placements, and indexed-color images are not supported either. The Kitty keyboard protocol and Sixel are separate protocols and are not implemented.
+
+## Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>+</kbd> or <kbd>=</kbd> | Enlarge the font |
+| <kbd>Ctrl</kbd> + <kbd>-</kbd> | Shrink the font |
+| <kbd>Ctrl</kbd> + <kbd>0</kbd> | Reset the font size |
+| <kbd>Ctrl</kbd> + wheel | Adjust the font size in 0.5 pt steps |
+| <kbd>Shift</kbd> + <kbd>Page Up</kbd>/<kbd>Page Down</kbd> | Page through scrollback |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd>/<kbd>V</kbd> | Copy/paste via the clipboard |
+| <kbd>Shift</kbd> + <kbd>Insert</kbd>, or middle click | Paste the primary selection |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> | Open a terminal in the current directory on Linux |
+
+## Customize
+
+```sh
+fat -f 'monospace:size=14'   # Override the font
+fat -A 1                    # Use an opaque background
+fat -N                      # Disable the cursor trail for this window
+```
+
+The defaults are in [config.def.h](config.def.h). On the first build, `make` copies them to `config.h`; edit that generated file and rebuild to customize. The trail is controlled by `cursortrailms`, `cursortrailcells`, and `cursortrailopacity`; graphics use a bounded 32 MiB image cache by default. See `man fat` for the CLI and the [FAQ](docs/faq.md#how-do-i-get-background-blur-in-niri) for background blur in Niri.
+
+## Tests and license
+
+`make check` tests cursor-trail geometry. `make check-x11` uses Xvfb, `xauth`, and Python 3 to check terminal replies and rendered pixels; libXtst enables keyboard and mouse tests, and `kitten` enables the `icat` compatibility check. `make dist` creates a source archive.
+
+fat is based on suckless st, which is based on Aurélien APTEL's bt. See the [MIT/X Consortium license](LICENSE).
