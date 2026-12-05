@@ -162,6 +162,14 @@ Scroll up or down one page in the primary screen history.
 .B Mouse wheel
 Scroll three lines in the primary screen history.
 .TP
+.B Drag past the top or bottom edge
+While a selection is dragged beyond the edge of the window, the history keeps
+scrolling one line at a time, so a selection can span more than one screen.
+The selection is then copied with the usual
+.B Ctrl-Shift-c
+or pasted with
+.BR Shift-Insert .
+.TP
 .B Ctrl-Plus, Ctrl-Equal, Ctrl-Minus, Ctrl-Mouse wheel
 Adjust font size by 0.5 points.
 .TP
@@ -170,6 +178,29 @@ Reset to default font size.
 .TP
 .B Ctrl-Shift-n
 Open another terminal in the current working directory on Linux.
+.TP
+.B Ctrl-Shift-bracketright, Ctrl-Shift-bracketleft
+Lengthen or shorten the cursor trail duration by 100 ms, between 0 and
+5000 ms. The shifted forms
+.B Ctrl-Shift-braceright
+and
+.B Ctrl-Shift-braceleft
+are bound too, because Shift changes the keysym.
+.TP
+.B Ctrl-Shift-period, Ctrl-Shift-comma
+Lengthen or shorten how far the cursor trail reaches, by 2 cells between 0
+and 128 cells. The shifted forms
+.B Ctrl-Shift-greater
+and
+.B Ctrl-Shift-less
+are bound too.
+.PP
+Both pairs of shortcuts write the new values to
+.IR "$XDG_CONFIG_HOME/fat/config"
+(or
+.IR ~/.config/fat/config )
+and every later window uses them. Pressing any of them turns the trail back
+on in a window started with \fB\-N\fR.
 .TP
 .B Shift-Insert, Ctrl-Shift-y, middle mouse button
 Paste from the primary selection.
@@ -183,6 +214,17 @@ Paste from the clipboard selection.
 .B fat
 can be customized by creating a custom config.h and (re)compiling the source
 code. This keeps it fast, secure and simple.
+The cursor trail duration and reach in config.h are only starting values:
+when
+.IR "$XDG_CONFIG_HOME/fat/config"
+(or
+.IR ~/.config/fat/config )
+contains
+.I cursortrailms
+or
+.I cursortrailcells
+lines, those values win, and the trail shortcuts rewrite them. Remove a line
+to fall back to the compiled default for that setting.
 .SH ENVIRONMENT
 .TP
 .B FAT_TERM

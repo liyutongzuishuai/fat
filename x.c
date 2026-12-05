@@ -7,7 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <sys/select.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -27,6 +29,7 @@ char *argv0;
 #define FAT_GRAPHICS_X11
 #include "graphics.h"
 #include "trail.h"
+#include "icon.h"
 
 /* types used in config.h */
 typedef struct {
@@ -69,6 +72,8 @@ static void zoomreset(const Arg *);
 static void scrollpage(const Arg *);
 static void scrollwheel(const Arg *);
 static void newterminal(const Arg *);
+static void trailadjust(const Arg *);
+static void trailreach(const Arg *);
 
 /* config.h for applying patches and the configuration. */
 #include "config.h"
@@ -163,6 +168,10 @@ static void xdrawglyphfontspecs(const XftGlyphFontSpec *, Glyph, int, int, int, 
 static void xdrawruns(Line, int, int, int, int, int);
 static void xtrailpaint(int);
 static void xtrailframe(double);
+static void xtrailmaskinit(void);
+static void trailcommit(void);
+static void xtrailconfigload(void);
+static void xtrailconfigsave(void);
 static double xclock(void);
 static void xdrawglyph(Glyph, int, int, XRenderColor *);
 static void xclear(int, int, int, int);
@@ -183,6 +192,7 @@ static void xgrayscale(FcPattern *);
 static void cresize(int, int);
 static void xresize(int, int);
 static void xhints(void);
+static void xseticon(void);
 static int xloadcolor(int, const char *, Color *);
 static int xloadfont(Font *, FcPattern *);
 static void xloadfonts(const char *, double);
@@ -211,6 +221,8 @@ static void selclear_(XEvent *);
 static void selrequest(XEvent *);
 static void setsel(char *, Time);
 static void mousesel(XEvent *, int);
+static int mouseseltype(uint);
+static void autoscrolltick(double);
 static void mousereport(XEvent *);
 static char *kmap(KeySym, uint);
 static int match(uint, uint);
@@ -257,6 +269,10 @@ static XRenderPictFormat *trailmask;
 static XRenderColor trailcolor;
 static int cursorcx, cursorcy;
 static XRectangle traildamage;
+static uint traildisable; /* -N turned the trail off for this window only */
+/* Upper bound on the trail's reach in pixels, so a large cursortrailcells
+ * cannot turn one frame into a full-window repaint. */
+#define TRAIL_MAX_PIXELS 4096.
 
 /* Font Ring Cache */
 enum {
@@ -291,6 +307,13 @@ static char *opt_name  = NULL;
 static char *opt_title = NULL;
 
 static uint buttons; /* bit field of pressed buttons */
+/* Selecting beyond the window's top or bottom edge scrolls the history while
+ * the button stays down, so a copy can span more than one screen. */
+#define AUTOSCROLL_MS 40.
+static int autoscroll;          /* -1 up, +1 down, 0 idle */
+static int autoscrollcol;       /* column the selection is dragged at */
+static int autoscrolltype;      /* SEL_REGULAR, SEL_RECTANGULAR, ... */
+static double autoscrollat = -1.;
 
 void
 clipcopy(const Arg *dummy)
@@ -422,7 +445,7 @@ newterminal(const Arg *arg)
 		args[n++] = "-n";
 		args[n++] = opt_name;
 	}
-	if (!cursortrailms)
+	if (!cursortrailms || !cursortrailcells || traildisable)
 		args[n++] = "-N";
 	args[n] = NULL;
 
@@ -462,18 +485,26 @@ evrow(XEvent *e)
 	return y / win.ch;
 }
 
-void
-mousesel(XEvent *e, int done)
+static int
+mouseseltype(uint state)
 {
 	int type, seltype = SEL_REGULAR;
-	uint state = e->xbutton.state & ~(Button1Mask | forcemousemod);
 
+	state &= ~(Button1Mask | forcemousemod);
 	for (type = 1; type < LEN(selmasks); ++type) {
 		if (match(selmasks[type], state)) {
 			seltype = type;
 			break;
 		}
 	}
+	return seltype;
+}
+
+void
+mousesel(XEvent *e, int done)
+{
+	int seltype = mouseseltype(e->xbutton.state);
+
 	selextend(evcol(e), evrow(e), seltype, done);
 	if (done)
 		setsel(getsel(), e->xbutton.time);
@@ -618,6 +649,11 @@ bpress(XEvent *e)
 		xsel.tclick1 = now;
 
 		selstart(evcol(e), evrow(e), snap);
+		/* Keep receiving motion once the pointer leaves the window, so a
+		 * drag past the top or bottom edge can scroll the history. */
+		XGrabPointer(xw.dpy, xw.win, False,
+		             PointerMotionMask | ButtonReleaseMask,
+		             GrabModeAsync, GrabModeAsync, None, None, CurrentTime);
 	}
 }
 
@@ -829,19 +865,70 @@ brelease(XEvent *e)
 
 	if (mouseaction(e, 1))
 		return;
-	if (btn == Button1)
+	if (btn == Button1) {
+		autoscroll = 0;
+		autoscrollat = -1.;
+		XUngrabPointer(xw.dpy, CurrentTime);
 		mousesel(e, 1);
+	}
 }
 
 void
 bmotion(XEvent *e)
 {
+	int y;
+
 	if (IS_SET(MODE_MOUSE) && !tviewoffset() && !(e->xbutton.state & forcemousemod)) {
 		mousereport(e);
 		return;
 	}
 
+	/*
+	 * The button is grabbed during a selection, so y can be outside the
+	 * window. Follow the pointer past an edge and let autoscrolltick() pull
+	 * more history into view while the button is held there.
+	 */
+	y = e->xbutton.y - borderpx;
+	/* xbutton.state is the server's view of the buttons, so a lost release
+	 * cannot leave a stale "still dragging" flag behind. */
+	if (e->xbutton.state & Button1Mask) {
+		autoscroll = y < 0 ? -1 : y >= win.th ? +1 : 0;
+		autoscrollcol = evcol(e);
+		autoscrolltype = mouseseltype(e->xbutton.state);
+		autoscrollat = autoscroll ? xclock() + AUTOSCROLL_MS : -1.;
+	} else {
+		autoscroll = 0;
+		autoscrollat = -1.;
+	}
+
 	mousesel(e, 0);
+}
+
+/*
+ * Run one autoscroll step: pull the view one line further and re-anchor the
+ * selection at the edge row, which now holds a different history line. The
+ * main loop calls this whenever autoscrollat comes due.
+ */
+static void
+autoscrolltick(double now)
+{
+	/* A grab that broke without a release must not scroll forever. */
+	if (!(buttons & (1 << (Button1 - 1)))) {
+		autoscroll = 0;
+		autoscrollat = -1.;
+		return;
+	}
+	if (!autoscroll || autoscrollat < 0 || now < autoscrollat)
+		return;
+	tscrollback(autoscroll < 0 ? +1 : -1);
+	/* Re-anchor on the edge row, which the scroll just moved to a different
+	 * history line. selextend clamps the row, so passing one past the last
+	 * row is safe, and the timer keeps running while the view is clamped at
+	 * either end so the drag resumes as soon as more history is available. */
+	selextend(autoscrollcol, autoscroll < 0 ? 0 : win.th / win.ch,
+	          autoscrolltype, 0);
+	autoscrollat = now + AUTOSCROLL_MS;
+	draw();
 }
 
 void
@@ -1055,6 +1142,20 @@ xhints(void)
 	XSetWMProperties(xw.dpy, xw.win, NULL, NULL, NULL, 0, sizeh, &wm,
 			&class);
 	XFree(sizeh);
+}
+
+/*
+ * Taskbars and docks read the launcher icon from _NET_WM_ICON rather than the
+ * installed icon theme, so publish it with the window.
+ */
+static void
+xseticon(void)
+{
+	Atom netwmicon = XInternAtom(xw.dpy, "_NET_WM_ICON", False);
+
+	XChangeProperty(xw.dpy, xw.win, netwmicon, XA_CARDINAL, 32,
+	                PropModeReplace, (const unsigned char *)faticon,
+	                LEN(faticon));
 }
 
 int
@@ -1407,7 +1508,6 @@ xinit(void)
 	Window parent, root;
 	unsigned long thispid = getpid();
 	XColor xmousefg, xmousebg;
-	int major, minor;
 	double scale;
 
 	if (!(xw.dpy = XOpenDisplay(NULL)))
@@ -1472,10 +1572,7 @@ xinit(void)
 	/* Xft rendering context */
 	xw.draw = XftDrawCreate(xw.dpy, xw.buf, xw.vis, xw.cmap);
 	gfxinit(xw.dpy, xw.win, MIN(graphicscache, 64u) * 1024u * 1024u);
-	if (cursortrailms && cursortrailcells && cursortrailopacity > 0 &&
-	    XRenderQueryVersion(xw.dpy, &major, &minor) && (major > 0 || minor >= 10) &&
-	    XRenderFindVisualFormat(xw.dpy, xw.vis))
-		trailmask = XRenderFindStandardFormat(xw.dpy, PictStandardA8);
+	xtrailmaskinit();
 
 	/* input methods */
 	if (!ximopen(xw.dpy)) {
@@ -1514,6 +1611,7 @@ xinit(void)
 	win.mode = MODE_NUMLOCK | MODE_ALTSCROLL;
 	resettitle();
 	xhints();
+	xseticon();
 	if (!decorations)
 		xundecorate();
 	XMapWindow(xw.dpy, xw.win);
@@ -1872,8 +1970,8 @@ xdrawcursor(int cx, int cy, Glyph g)
 		}
 		if (trailmask) {
 			now = xclock();
-			trailnext = trailupdate(&trail, head, now, cursortrailms,
-			                        MIN(1024., cursortrailcells * (double)win.cw))
+			trailnext = trailupdate(&trail, head, now, traildisable ? 0 : cursortrailms,
+			                        MIN(TRAIL_MAX_PIXELS, cursortrailcells * (double)win.cw))
 			            ? now + TRAIL_FRAME_MS : -1.;
 		}
 	} else {
@@ -2023,6 +2121,177 @@ xtrailreset(void)
 	trailnext = -1.;
 }
 
+/*
+ * The trail duration lives in a small key=value file so the shortcuts can
+ * change it for every later window without rebuilding. A missing or
+ * unreadable file simply keeps the value compiled into config.h.
+ */
+static int
+xtrailconfigpath(char *path, size_t len)
+{
+	const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
+	int n;
+
+	if (!xdg || !*xdg) {
+		if (!home || !*home)
+			return 0;
+		n = snprintf(path, len, "%s/.config", home);
+		if (n < 0 || (size_t)n >= len)
+			return 0;
+		if (mkdir(path, 0700) < 0 && errno != EEXIST)
+			return 0;
+		if ((size_t)n + sizeof "/fat" > len)
+			return 0;
+		snprintf(path + n, len - n, "/fat");
+		n = strlen(path);
+		if (mkdir(path, 0700) < 0 && errno != EEXIST)
+			return 0;
+	} else {
+		n = snprintf(path, len, "%s/fat", xdg);
+		if (n < 0 || (size_t)n >= len)
+			return 0;
+		mkdir(path, 0700);
+	}
+	n = strlen(path);
+	if ((size_t)n + sizeof "/config" > len)
+		return 0;
+	snprintf(path + n, len - n, "/config");
+	return 1;
+}
+
+static int
+xtrailconfignumber(const char *p, const char *key, unsigned long *value)
+{
+	size_t len = strlen(key);
+	char *end;
+
+	if (strncmp(p, key, len))
+		return 0;
+	p += len;
+	while (isspace((unsigned char)*p))
+		p++;
+	if (*p != '=' && *p != ':')
+		return 0;
+	p++;
+	errno = 0;
+	*value = strtoul(p, &end, 10);
+	return !errno && end != p;
+}
+
+static void
+xtrailconfigload(void)
+{
+	char path[PATH_MAX], line[128], *p;
+	unsigned long value;
+	FILE *fp;
+	int found = 0;
+
+	if (!xtrailconfigpath(path, sizeof path) || !(fp = fopen(path, "r")))
+		return;
+	while (fgets(line, sizeof line, fp)) {
+		p = line;
+		while (isspace((unsigned char)*p))
+			p++;
+		if (*p == '#' || *p == '\0' || *p == '\n')
+			continue;
+		if (xtrailconfignumber(p, "cursortrailms", &value)) {
+			cursortrailms = (unsigned int)MIN(value,
+			                                  (unsigned long)CURSOR_TRAIL_MAX_MS);
+			found++;
+		} else if (xtrailconfignumber(p, "cursortrailcells", &value)) {
+			cursortrailcells = (unsigned int)MIN(value,
+			                                     (unsigned long)CURSOR_TRAIL_MAX_CELLS);
+			found++;
+		}
+		if (found == 2)
+			break;
+	}
+	fclose(fp);
+}
+
+static void
+xtrailconfigsave(void)
+{
+	char path[PATH_MAX], tmp[PATH_MAX];
+	FILE *fp;
+	int ok;
+
+	if (!xtrailconfigpath(path, sizeof path) ||
+	    (size_t)snprintf(tmp, sizeof tmp, "%s.tmp", path) >= sizeof tmp ||
+	    !(fp = fopen(tmp, "w")))
+		return;
+	ok = fprintf(fp, "# fat settings; rewritten by the cursor trail shortcuts.\n"
+	                 "cursortrailms=%u\n"
+	                 "cursortrailcells=%u\n", cursortrailms, cursortrailcells) > 0;
+	if (fclose(fp) < 0 || !ok || rename(tmp, path) < 0)
+		unlink(tmp);
+}
+
+/*
+ * Both shortcuts share the same tail: a value that reaches zero turns the
+ * trail off, and the mask picture may still have to be built the first time.
+ */
+static void
+trailcommit(void)
+{
+	xtrailmaskinit();
+	xtrailconfigsave();
+	xtrailreset();
+	redraw();
+}
+
+void
+trailadjust(const Arg *arg)
+{
+	int step = arg->i * (int)CURSOR_TRAIL_STEP_MS;
+
+	traildisable = 0;
+	if (step > 0) {
+		cursortrailms = MIN(cursortrailms + (unsigned int)step,
+		                    (unsigned int)CURSOR_TRAIL_MAX_MS);
+	} else if (cursortrailms >= (unsigned int)-step) {
+		cursortrailms -= (unsigned int)-step;
+	} else {
+		cursortrailms = 0;
+	}
+	trailcommit();
+}
+
+void
+trailreach(const Arg *arg)
+{
+	int step = arg->i * (int)CURSOR_TRAIL_STEP_CELLS;
+
+	traildisable = 0;
+	if (step > 0) {
+		cursortrailcells = MIN(cursortrailcells + (unsigned int)step,
+		                       (unsigned int)CURSOR_TRAIL_MAX_CELLS);
+	} else if (cursortrailcells >= (unsigned int)-step) {
+		cursortrailcells -= (unsigned int)-step;
+	} else {
+		cursortrailcells = 0;
+	}
+	trailcommit();
+}
+
+/*
+ * Resolve the A8 mask picture the trail is composited through. It is created
+ * on demand because a window started with -N skips it, and a shortcut that
+ * re-enables the trail has to be able to build it afterwards.
+ */
+static void
+xtrailmaskinit(void)
+{
+	int major = 0, minor = 0;
+
+	if (trailmask || traildisable || !cursortrailms || !cursortrailcells ||
+	    cursortrailopacity <= 0)
+		return;
+	if (XRenderQueryVersion(xw.dpy, &major, &minor) && (major > 0 || minor >= 10) &&
+	    XRenderFindVisualFormat(xw.dpy, xw.vis))
+		trailmask = XRenderFindStandardFormat(xw.dpy, PictStandardA8);
+}
+
 static void
 xtrailpaint(int full)
 {
@@ -2100,8 +2369,8 @@ xtrailframe(double now)
 {
 	if (trailnext < 0 || now < trailnext)
 		return;
-	trailnext = trailupdate(&trail, trail.head, now, cursortrailms,
-	                        MIN(1024., cursortrailcells * (double)win.cw))
+	trailnext = trailupdate(&trail, trail.head, now, traildisable ? 0 : cursortrailms,
+	                        MIN(TRAIL_MAX_PIXELS, cursortrailcells * (double)win.cw))
 	            ? now + TRAIL_FRAME_MS : -1.;
 	xtrailpaint(0);
 	XFlush(xw.dpy);
@@ -2411,6 +2680,8 @@ run(void)
 		deadline = drawat >= 0 ? drawat : blinkat;
 		if (trailnext >= 0 && (deadline < 0 || trailnext < deadline))
 			deadline = trailnext;
+		if (autoscrollat >= 0 && (deadline < 0 || autoscrollat < deadline))
+			deadline = autoscrollat;
 		tv = NULL;
 		if (XPending(xw.dpy)) {
 			seltv = (struct timespec){0};
@@ -2440,6 +2711,7 @@ run(void)
 				(handler[ev.type])(&ev);
 		}
 		now = xclock();
+		autoscrolltick(now);
 		/* Batch terminal updates until a short idle period or the latency limit. */
 		if (input || xev) {
 			if (drawat < 0)
@@ -2528,7 +2800,7 @@ main(int argc, char *argv[])
 		opt_line = EARGF(usage());
 		break;
 	case 'N':
-		cursortrailms = 0;
+		traildisable = 1;
 		break;
 	case 'n':
 		opt_name = EARGF(usage());
@@ -2548,6 +2820,8 @@ main(int argc, char *argv[])
 	} ARGEND;
 
 run:
+	xtrailconfigload();
+
 	if (argc > 0) /* eat all remaining arguments */
 		opt_cmd = argv;
 

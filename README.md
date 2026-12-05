@@ -1,19 +1,21 @@
 # fat
 
+<img align="right" width="96" height="96" src="icons/fat-128.png" alt="fat icon">
+
 **A small X11 terminal with Kitty images and a cursor trail.**
 
 [简体中文](README.zh-CN.md) · [Troubleshooting](docs/faq.md) · [Changelog](CHANGELOG.md)
 
 fat (*fuck al termial*) is a terminal emulator built on [suckless st](https://st.suckless.org/) for Linux desktops running X11 or XWayland. It pairs a Foot-inspired profile with inline graphics and a fading cursor trail. It uses C, Xft, and XRender, not OpenGL or a GUI toolkit.
 
-![fat displaying a PNG inline with the Kitty graphics protocol](docs/preview.png)
+![fat running fastfetch in a frameless, translucent window over a wallpaper](docs/screenshot.jpg)
 
 ## What it includes
 
 - **Kitty static graphics:** inline PNG, RGB, and RGBA images with transparency, scaling, cropping, layering, and scrolling.
-- **Cursor trail:** the cursor moves immediately, and the trail tapers and fades over up to 220 ms. It schedules no animation frames at rest.
+- **Cursor trail:** the cursor moves immediately, and the trail tapers and fades over 400 ms by default while reaching 18 cells behind it. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>[</kbd>/<kbd>]</kbd> changes the duration in 100 ms steps and <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd>/<kbd>.</kbd> the reach in 2 cell steps; both are written to `$XDG_CONFIG_HOME/fat/config` and persist across restarts. It schedules no animation frames at rest.
 - **Foot-inspired defaults:** a frameless window, dark Starlight colors, a 60%-opaque default background, and BitstromWera Nerd Font Mono at 20 pt if installed. An ordinary monospace font works as a fallback. Foot is not a dependency.
-- **Scrollback:** the main screen retains up to 1,000 lines. Use the wheel or <kbd>Shift</kbd> + <kbd>Page Up</kbd>/<kbd>Page Down</kbd>; typing or pasting returns to live output.
+- **Scrollback:** the main screen retains up to 1,000 lines. Use the wheel or <kbd>Shift</kbd> + <kbd>Page Up</kbd>/<kbd>Page Down</kbd>; typing or pasting returns to live output. Drag a selection past the top or bottom edge of the window and it keeps scrolling while the button is held, so <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> can copy more than one screen of history.
 - **Input methods:** composed input works with fcitx5 or ibus over XIM, even when the session only exported the input method to Wayland clients.
 
 ## Build and run
@@ -53,9 +55,13 @@ To install without root (add `$HOME/.local/bin` to your `PATH`):
 make PREFIX="$HOME/.local" TERMINFO="$HOME/.terminfo" install
 ```
 
+`make install` also installs `fat.desktop` and hicolor icons under `share/applications` and `share/icons`, so launchers and taskbars show fat's icon instead of a generic terminal.
+
 fat sets `TERM=fat-256color`. For SSH hosts that don't recognize it, see [the terminfo instructions](docs/faq.md#what-if-a-remote-host-does-not-recognize-fat-256color).
 
 ## Show an image
+
+![yazi previewing an image inside fat with the Kitty graphics protocol](docs/image-preview.jpg)
 
 Run inside fat with the `kitten` utility installed:
 
@@ -91,6 +97,8 @@ the caret position on every move so the candidates appear next to it.
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd>/<kbd>V</kbd> | Copy/paste via the clipboard |
 | <kbd>Shift</kbd> + <kbd>Insert</kbd>, or middle click | Paste the primary selection |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>N</kbd> | Open a terminal in the current directory on Linux |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>]</kbd>/<kbd>[</kbd> | Lengthen/shorten the cursor trail by 100 ms (saved for later windows) |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>.</kbd>/<kbd>,</kbd> | Lengthen/shorten how far the trail reaches, by 2 cells (saved) |
 
 ## Customize
 
@@ -100,7 +108,9 @@ fat -A 1                    # Use an opaque background
 fat -N                      # Disable the cursor trail for this window
 ```
 
-The defaults are in [config.def.h](config.def.h). On the first build, `make` copies them to `config.h`; edit that generated file and rebuild to customize. The trail is controlled by `cursortrailms`, `cursortrailcells`, and `cursortrailopacity`; graphics use a bounded 32 MiB image cache by default. See `man fat` for the CLI and the [FAQ](docs/faq.md#how-do-i-get-background-blur-in-niri) for background blur in Niri.
+The defaults are in [config.def.h](config.def.h). On the first build, `make` copies them to `config.h`; edit that generated file and rebuild to customize. The trail is controlled by `cursortrailms` (duration), `cursortrailcells` (reach in cells), and `cursortrailopacity`; graphics use a bounded 32 MiB image cache by default. See `man fat` for the CLI and the [FAQ](docs/faq.md#how-do-i-get-background-blur-in-niri) for background blur in Niri.
+
+`cursortrailms` and `cursortrailcells` in `config.h` only seed values: at startup fat reads `cursortrailms=` and `cursortrailcells=` from `$XDG_CONFIG_HOME/fat/config` (or `~/.config/fat/config`) when that file exists, and the trail shortcuts rewrite both. Delete the line to return to the compiled default. `fat -N` disables the trail for one window without touching the saved value, and a trail shortcut pressed in that window turns the trail back on.
 
 ## Tests and license
 

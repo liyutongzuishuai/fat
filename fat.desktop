@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=fat
+GenericName=Terminal
+Comment=A small X11 terminal with Kitty images and a cursor trail
+TryExec=fat
+Exec=fat
+Icon=fat
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;console;shell;kitty;graphics;
+StartupNotify=true
+StartupWMClass=fat

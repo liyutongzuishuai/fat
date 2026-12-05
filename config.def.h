@@ -75,9 +75,18 @@ static unsigned int blinktimeout = 800;
  */
 static unsigned int cursorthickness = 2;
 
-/* Cursor trail duration (ms; 0 disables it), reach (cells), and opacity. */
-static unsigned int cursortrailms = 220;
-static unsigned int cursortrailcells = 18;
+/* Cursor trail duration (ms; 0 disables it), reach (cells), and opacity.
+ * The duration and the reach are also read from $XDG_CONFIG_HOME/fat/config
+ * (or ~/.config/fat/config) at startup, and the shortcuts below save them.
+ * Ctrl+Shift+] / [ changes the duration, Ctrl+Shift+. / , the reach. */
+#define CURSOR_TRAIL_DEFAULT_MS 400
+#define CURSOR_TRAIL_STEP_MS 100
+#define CURSOR_TRAIL_MAX_MS 5000
+#define CURSOR_TRAIL_DEFAULT_CELLS 18
+#define CURSOR_TRAIL_STEP_CELLS 2
+#define CURSOR_TRAIL_MAX_CELLS 128
+static unsigned int cursortrailms = CURSOR_TRAIL_DEFAULT_MS;
+static unsigned int cursortrailcells = CURSOR_TRAIL_DEFAULT_CELLS;
 static double cursortrailopacity = 0.70;
 
 /* Cap for the decoded Kitty image cache across both screens (MiB; 0 disables). */
@@ -209,6 +218,15 @@ static Shortcut shortcuts[] = {
 	{ ControlMask,          XK_KP_0,        zoomreset,      {.i =  0} },
 	{ ControlMask,          XK_KP_Insert,   zoomreset,      {.i =  0} },
 	{ TERMMOD,              XK_N,           newterminal,    {.i =  0} },
+	/* Shift changes the keysym, so bind both levels of each key. */
+	{ TERMMOD,              XK_braceright,  trailadjust,    {.i = +1} },
+	{ TERMMOD,              XK_bracketright,trailadjust,    {.i = +1} },
+	{ TERMMOD,              XK_braceleft,   trailadjust,    {.i = -1} },
+	{ TERMMOD,              XK_bracketleft, trailadjust,    {.i = -1} },
+	{ TERMMOD,              XK_greater,     trailreach,     {.i = +1} },
+	{ TERMMOD,              XK_period,      trailreach,     {.i = +1} },
+	{ TERMMOD,              XK_less,        trailreach,     {.i = -1} },
+	{ TERMMOD,              XK_comma,       trailreach,     {.i = -1} },
 	{ XK_ANY_MOD,           XF86XK_Copy,     clipcopy,       {.i =  0} },
 	{ XK_ANY_MOD,           XF86XK_Paste,    clippaste,      {.i =  0} },
 	{ TERMMOD,              XK_C,           clipcopy,       {.i =  0} },

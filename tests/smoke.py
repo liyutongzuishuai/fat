@@ -40,6 +40,10 @@ BACKGROUND, RED, GREEN, BLUE = 0x242424, 0xFF0000, 0x00FF00, 0x0000FF
 WHITE, TRANSLUCENT = 0xFFFFFF, 0x99151515
 BORDER = 0
 
+# Upper bound for the cursor trail to settle. The duration is cursortrailms
+# (400 ms by default), so this stays generous if the default is lengthened.
+TRAIL_SETTLE = 1.5
+
 try:
     XTST = C.CDLL("libXtst.so.6")
 except OSError:
@@ -186,14 +190,29 @@ class Terminal:
         finally:
             X.XDestroyImage(picture)
 
-    def expect_pixel(self, row, col, expected, argb=False):
-        limit = time.monotonic() + 0.7
+    def expect_pixel(self, row, col, expected, argb=False, timeout=0.7):
+        limit = time.monotonic() + timeout
         while True:
             got = self.pixel(row, col, argb)
             if got == expected:
                 return
             if time.monotonic() >= limit:
                 raise AssertionError(f"cell ({row},{col}): expected #{expected:06x}, got #{got:06x}")
+            time.sleep(0.005)
+
+    def expect_background(self, row, before, what="trail"):
+        """Wait for the pixels left of the cursor to return to the background.
+
+        The trail lasts cursortrailms (400 ms by default), and it stops drawing a
+        little earlier once the lagging tip is inside the cursor cell, so poll
+        for the settled state rather than sleeping for one fixed interval.
+        """
+        limit = time.monotonic() + TRAIL_SETTLE
+        while True:
+            if all(px == BACKGROUND for px in self.capture_row(row)[:before]):
+                return
+            if time.monotonic() >= limit:
+                raise AssertionError(f"{what} did not clear within {TRAIL_SETTLE:.2f}s")
             time.sleep(0.005)
 
     def capture_row(self, row):
@@ -207,21 +226,34 @@ class Terminal:
 
 
 @contextmanager
-def terminal(fat, *opts):
+def terminal(fat, *opts, config=None, geometry="40x12"):
     parent, peer = socket.socketpair()
     peer.set_inheritable(True)
     parent.settimeout(8)
     env = os.environ.copy()
     env.pop("FAT_TERM", None)
-    proc = subprocess.Popen([fat, *opts, "-g", "40x12", "-e", sys.executable,
+    # fat reads cursortrailms from $XDG_CONFIG_HOME/fat/config and rewrites it
+    # from its shortcuts, so give each run an empty config directory. Otherwise
+    # a duration saved on the developer's machine would change the timings
+    # these assertions depend on. Pass config to share one across terminals.
+    owned = config is None
+    if owned:
+        config = tempfile.mkdtemp(prefix="fat-config-")
+    env["XDG_CONFIG_HOME"] = config
+    proc = subprocess.Popen([fat, *opts, "-g", geometry, "-e", sys.executable,
                              __file__, "--child", str(peer.fileno())],
-                            pass_fds=(peer.fileno(),), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+                            pass_fds=(peer.fileno(),), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, env=env)
     peer.close()
     display = X.XOpenDisplay(None)
     assert display, "Run the smoke test under xvfb-run"
     try:
         with parent.makefile("rb") as channel:
-            yield Terminal(parent, display, channel)
+            t = Terminal(parent, display, channel)
+            t.config = config
+            t.fat = fat
+            t.opts = opts
+            yield t
     finally:
         X.XCloseDisplay(display)
         parent.close()
@@ -230,6 +262,8 @@ def terminal(fat, *opts):
         except subprocess.TimeoutExpired:
             proc.terminate()
             _, err = proc.communicate(timeout=3)
+        if owned:
+            shutil.rmtree(config, ignore_errors=True)
         if err:
             print(err.decode(errors="replace"), file=sys.stderr, end="")
         assert proc.returncode in (0, -15), proc.returncode
@@ -386,9 +420,134 @@ def cursors(t, active):
         time.sleep(0.004)
     assert seen == active, (seen, active)
     if active:
-        time.sleep(0.22)
-        assert all(px == BACKGROUND for px in t.capture_row(4)[:before_head]), "trail did not clear"
+        t.expect_background(4, before_head)
     print("cursor trail " + ("rendered and settled" if active else "disabled by -N") + " OK")
+
+
+def trail_setting(t, key):
+    """Read one saved setting, or None when no file has been written yet."""
+    path = Path(t.config) / "fat" / "config"
+    if not path.exists():
+        return None
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if line.startswith(key):
+            return int(line.split("=", 1)[1])
+    return None
+
+
+def expect_setting(t, key, expected, timeout=1.5):
+    limit = time.monotonic() + timeout
+    while trail_setting(t, key) != expected:
+        assert time.monotonic() < limit, (key, trail_setting(t, key), expected)
+        time.sleep(0.01)
+
+
+def trail_pixels(t):
+    """Largest count of blended trail pixels left of the cursor while it moves."""
+    best = 0
+    t.send(ESC + b"[0m" + ESC + b"[?25h" + cup(4, 3))
+    t.expect_pixel(4, 3, WHITE)
+    for target in (8, 12, 16):
+        t.send(cup(4, target))
+        limit = time.monotonic() + 0.2
+        before = (target - 1) * t.cw
+        while time.monotonic() < limit:
+            row = t.capture_row(4)
+            best = max(best, sum(1 for v in row[:before] if BACKGROUND < v < WHITE))
+            time.sleep(0.004)
+    return best
+
+
+def trail_shortcut(t, config):
+    """The shortcuts adjust the duration and the reach, and save both."""
+    if XTST is None:
+        return
+    t.focus()
+    assert trail_setting(t, "cursortrailms") is None
+    assert trail_setting(t, "cursortrailcells") is None
+
+    # Duration: Ctrl+Shift+] lengthens, Ctrl+Shift+[ shortens, in 100 ms steps.
+    t.key("braceright", "Control_L", "Shift_L")
+    expect_setting(t, "cursortrailms", 500)
+    t.key("braceleft", "Control_L", "Shift_L")
+    expect_setting(t, "cursortrailms", 400)
+
+    # Reach: Ctrl+Shift+. lengthens, Ctrl+Shift+, shortens, in 2 cell steps.
+    t.key("greater", "Control_L", "Shift_L")
+    expect_setting(t, "cursortrailcells", 20)
+    t.key("comma", "Control_L", "Shift_L")
+    expect_setting(t, "cursortrailcells", 18)
+
+    # Saturate upwards: repeats must stop at the caps, not wrap around.
+    for _ in range(60):
+        t.key("braceright", "Control_L", "Shift_L")
+    for _ in range(80):
+        t.key("greater", "Control_L", "Shift_L")
+    expect_setting(t, "cursortrailms", 5000, timeout=3.0)
+    expect_setting(t, "cursortrailcells", 128, timeout=3.0)
+    print("Ctrl+Shift+bracket/dot/comma adjust duration and reach, and save them OK")
+
+    # A window started afterwards must load both saved settings.
+    with terminal(t.fat, *t.opts, config=config) as later:
+        assert trail_setting(later, "cursortrailms") == 5000
+        assert trail_setting(later, "cursortrailcells") == 128
+    print("A new window inherits the saved duration and reach OK")
+
+
+def trail_revive(t, config):
+    """A -N window draws no trail until a shortcut turns it back on."""
+    if XTST is None:
+        return
+    t.focus()
+    assert trail_setting(t, "cursortrailms") is None
+    assert trail_pixels(t) == 0, "trail was drawn despite -N"
+    t.key("braceright", "Control_L", "Shift_L")
+    expect_setting(t, "cursortrailms", 500)
+    # The mask picture is built on demand, so the trail must render now.
+    assert trail_pixels(t) > 0, "shortcut did not revive the trail"
+    print("A shortcut revives the trail in a -N window OK")
+
+
+def autoscroll(t):
+    """Dragging past the top edge scrolls the history, so copies span screens."""
+    if XTST is None:
+        print("Scrollback autoscroll check skipped: libXtst not installed")
+        return
+    t.send(ESC + b"[?25l" + ESC + b"[2J" + cup(1, 1))
+    count = t.rows + 80
+    t.send(b"\r\n".join(f"\x1b[48;2;{i + 12};0;0m \x1b[0mLINE-{i:03d}".encode()
+                        for i in range(count)))
+    # Each line carries its index in the background colour, so the top row
+    # names the oldest visible line without reading glyphs back.
+    time.sleep(0.3)
+    top = (t.pixel(1, 1) >> 16) - 12
+    assert top > 0, top
+    t.key("Prior", "Shift_L")
+    time.sleep(0.15)
+    top = (t.pixel(1, 1) >> 16) - 12
+
+    # Drag from the top row upwards, past the window edge, and hold there.
+    t.pointer(1, 2)
+    t.button(1, 1)
+    time.sleep(0.1)
+    X.XWarpPointer(t.display, 0, t.win, 0, 0, 0, 0, 20, -40)
+    X.XSync(t.display, 0)
+    time.sleep(1.2)
+    t.pointer(1, 5)
+    t.button(1, 0)
+    time.sleep(0.2)
+
+    t.key("Insert", "Shift_L")
+    pasted = t.send(b"", b"LINE-").decode(errors="replace")
+    nums = sorted(int(n) for n in re.findall(r"LINE-(\d+)", pasted))
+    assert nums, pasted
+    # A selection can only reach above the pre-drag top row if the view scrolled.
+    assert nums[0] < top, (nums[0], top, pasted[:80])
+    # And it must span more than the rows that were on screen.
+    assert len(set(nums)) > t.rows, (len(set(nums)), t.rows)
+    assert nums == list(range(nums[0], nums[0] + len(nums))), nums
+    print("Dragging past the top edge autoscrolls, copying more than one screen OK")
 
 
 def appearance(t):
@@ -409,12 +568,14 @@ def appearance(t):
     t.expect_pixel(4, 2, 0xFFFFFFFF, argb=True)
     t.send(cup(4, 9))
     t.expect_pixel(4, 9, 0xFFFFFFFF, argb=True)
-    time.sleep(0.22)
-    t.expect_pixel(4, 2, TRANSLUCENT, argb=True)
+    t.expect_pixel(4, 2, TRANSLUCENT, argb=True, timeout=TRAIL_SETTLE)
     if xprop := shutil.which("xprop"):
         hints = subprocess.check_output([xprop, "-id", str(t.win), "_MOTIF_WM_HINTS"], text=True)
         assert re.search(r"0x2, 0x0, 0x0, 0x0, 0x0", hints), hints
-    print("Foot-style background alpha, opaque cursor and SGR colors, frameless hints and Kitty alpha OK")
+        # xprop renders a set _NET_WM_ICON back as the sizes it contains.
+        icon = subprocess.check_output([xprop, "-id", str(t.win), "_NET_WM_ICON"], text=True)
+        assert "Icon (32 x 32)" in icon, icon[:200]
+    print("Foot-style background alpha, opaque cursor and SGR colors, frameless hints, window icon and Kitty alpha OK")
 
 
 def history(t):
@@ -499,6 +660,14 @@ if __name__ == "__main__":
         with terminal(fat, "-N", *baseline) as t:
             cursors(t, False)
             history(t)
+        with terminal(fat, *baseline, geometry="40x12+60+90") as t:
+            autoscroll(t)
         with terminal(fat) as t:
             appearance(t)
             font_zoom(t)
+        with tempfile.TemporaryDirectory(prefix="fat-trail-") as config:
+            with terminal(fat, *baseline, config=config) as t:
+                trail_shortcut(t, config)
+        with tempfile.TemporaryDirectory(prefix="fat-trail-") as config:
+            with terminal(fat, "-N", *baseline, config=config) as t:
+                trail_revive(t, config)

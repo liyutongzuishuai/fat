@@ -9,6 +9,9 @@ OBJ = $(SRC:.c=.o)
 HDR = arg.h st.h win.h graphics.h trail.h
 TESTS = tests/trail.c tests/smoke.py tests/ime.py
 TERMS = fat fat-mono fat-256color fat-meta fat-meta-256color fat-bs fat-bs-256color
+ICONSIZES = 16 24 32 48 64 128 256
+ICONDIR = $(PREFIX)/share/icons/hicolor
+APPSDIR = $(PREFIX)/share/applications
 
 PKG_MISSING := $(shell for p in $(PKGS); do $(PKG_CONFIG) --exists $$p 2>/dev/null || echo $$p; done)
 
@@ -36,7 +39,7 @@ config.h:
 	$(CC) $(STCFLAGS) -c $<
 
 st.o: st.h win.h graphics.h
-x.o: config.h $(HDR)
+x.o: config.h $(HDR) icon.h
 graphics.o: graphics.h
 trail.o: trail.h
 $(OBJ): config.mk
@@ -58,27 +61,46 @@ clean:
 	rm -f fat $(OBJ) tests/trail-test fat-$(VERSION).tar.gz
 
 dist: clean
-	mkdir -p fat-$(VERSION)/tests fat-$(VERSION)/docs
+	mkdir -p fat-$(VERSION)/tests fat-$(VERSION)/docs fat-$(VERSION)/icons\
+		fat-$(VERSION)/tools
 	cp README.md README.zh-CN.md CHANGELOG.md LICENSE Makefile config.mk\
-		config.def.h fat.info fat.1 $(HDR) $(SRC) fat-$(VERSION)
-	cp docs/faq.md docs/preview.png docs/upstream-legacy.txt fat-$(VERSION)/docs
+		config.def.h fat.info fat.1 fat.desktop icon.h $(HDR) $(SRC)\
+		fat-$(VERSION)
+	cp docs/faq.md docs/screenshot.jpg docs/image-preview.jpg\
+		docs/upstream-legacy.txt fat-$(VERSION)/docs
+	cp icons/fat.svg icons/fat-*.png fat-$(VERSION)/icons
+	cp tools/mkicon.py fat-$(VERSION)/tools
 	cp $(TESTS) fat-$(VERSION)/tests
 	tar -cf - fat-$(VERSION) | gzip > fat-$(VERSION).tar.gz
 	rm -rf fat-$(VERSION)
 
 install: fat
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin" "$(DESTDIR)$(MANPREFIX)/man1"\
-		"$(DESTDIR)$(TERMINFO)"
+		"$(DESTDIR)$(TERMINFO)" "$(DESTDIR)$(APPSDIR)"\
+		"$(DESTDIR)$(ICONDIR)/scalable/apps"
 	cp -f fat "$(DESTDIR)$(PREFIX)/bin/fat"
 	chmod 755 "$(DESTDIR)$(PREFIX)/bin/fat"
 	sed "s/VERSION/$(VERSION)/g" < fat.1 > "$(DESTDIR)$(MANPREFIX)/man1/fat.1"
 	chmod 644 "$(DESTDIR)$(MANPREFIX)/man1/fat.1"
 	tic -x -o "$(DESTDIR)$(TERMINFO)" fat.info
+	cp -f fat.desktop "$(DESTDIR)$(APPSDIR)/fat.desktop"
+	chmod 644 "$(DESTDIR)$(APPSDIR)/fat.desktop"
+	cp -f icons/fat.svg "$(DESTDIR)$(ICONDIR)/scalable/apps/fat.svg"
+	for size in $(ICONSIZES); do \
+		mkdir -p "$(DESTDIR)$(ICONDIR)/$${size}x$${size}/apps"; \
+		cp -f "icons/fat-$$size.png"\
+			"$(DESTDIR)$(ICONDIR)/$${size}x$${size}/apps/fat.png" || exit 1; \
+	done
 
 uninstall:
-	rm -f "$(DESTDIR)$(PREFIX)/bin/fat" "$(DESTDIR)$(MANPREFIX)/man1/fat.1"
+	rm -f "$(DESTDIR)$(PREFIX)/bin/fat" "$(DESTDIR)$(MANPREFIX)/man1/fat.1"\
+		"$(DESTDIR)$(APPSDIR)/fat.desktop"\
+		"$(DESTDIR)$(ICONDIR)/scalable/apps/fat.svg"
 	for entry in $(TERMS); do \
 		rm -f "$(DESTDIR)$(TERMINFO)/f/$$entry" "$(DESTDIR)$(TERMINFO)/66/$$entry" || exit 1; \
+	done
+	for size in $(ICONSIZES); do \
+		rm -f "$(DESTDIR)$(ICONDIR)/$${size}x$${size}/apps/fat.png" || exit 1; \
 	done
 
 .PHONY: all check-deps clean dist install uninstall check check-x11
