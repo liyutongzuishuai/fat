@@ -76,7 +76,7 @@ fatconf
 
 未出现在文件里的键沿用 `config.h` 中编译进去的值。fat 在启动时读取该文件，保存后需要新开窗口；拖尾快捷键会立即改写对应两项。`fat -f` 和 `-A` 只覆盖当前窗口。
 
-`fatconf` 里可以从 Fontconfig 选择字体族和字号，从内置的 st 主题、kitty/foot 主题目录和 `./themes` 中选择主题，按 <kbd>k</kbd> 导入整份 kitty 配置（`~/.config/kitty/kitty.conf`），按 <kbd>o</kbd> 导入整份 foot 配置（`~/.config/foot/foot.ini`），按 <kbd>s</kbd> 保存。保存即写入设置文件。要把设置带到没有设置文件的机器上，可以导出二进制：
+`fatconf` 的每一行都可以直接点击，也可以用键盘：点字体行（或按 <kbd>f</kbd>）从 Fontconfig 选字体，点主题行（或按 <kbd>t</kbd>）挑内置 st 主题或 kitty/foot 主题目录、`./themes` 里的主题，点按钮执行对应动作，滚轮可以翻列表。按 <kbd>k</kbd> 导入整份 kitty 配置（`~/.config/kitty/kitty.conf`），按 <kbd>o</kbd> 导入整份 foot 配置（`~/.config/foot/foot.ini`），按 <kbd>c</kbd> 逐级降低透明度（1.0 到 0.5），按 <kbd>C</kbd> 逐级升高，按 <kbd>s</kbd> 保存。界面会跟随语言环境显示中文或英文，也可以用 `FATCONF_LANG=zh` 或 `en` 强制选择。要把设置带到没有设置文件的机器上，可以导出二进制：
 
 ```sh
 fatconf export [FATBIN] OUT

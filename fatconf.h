@@ -241,6 +241,26 @@ fatconcoverlay(FatConf *dst, FatConf *src)
 	}
 }
 
+/* mkdir -p, so a settings file can be written into a directory that is new. */
+static int
+fatconfmkdirs(const char *path)
+{
+	char tmp[PATH_MAX], *p;
+
+	snprintf(tmp, sizeof tmp, "%s", path);
+	for (p = tmp + 1; *p; p++) {
+		if (*p != '/')
+			continue;
+		*p = '\0';
+		if (mkdir(tmp, 0700) < 0 && errno != EEXIST)
+			return -1;
+		*p = '/';
+	}
+	if (mkdir(tmp, 0700) < 0 && errno != EEXIST)
+		return -1;
+	return 0;
+}
+
 static int FATCONFUNUSED
 fatconfsave(FatConf *c)
 {
@@ -249,7 +269,8 @@ fatconfsave(FatConf *c)
 	FILE *fp;
 	int ok;
 
-	mkdir(c->dir, 0700);
+	if (fatconfmkdirs(c->dir) < 0)
+		return -1;
 	if ((size_t)snprintf(tmp, sizeof tmp, "%s.tmp", c->path) >= sizeof tmp ||
 	    !(fp = fopen(tmp, "w")))
 		return -1;

@@ -10,7 +10,8 @@ CSRC = fatconf.c theme.c
 COBJ = $(CSRC:.c=.o)
 HDR = arg.h st.h win.h graphics.h trail.h fatconf.h
 CHDR = fatconf.h theme.h
-TESTS = tests/trail.c tests/smoke.py tests/ime.py tests/settings.py
+TESTS = tests/trail.c tests/smoke.py tests/ime.py tests/settings.py\
+	tests/fatconf.py tests/themes.py tests/themes/*
 TERMS = fat fat-mono fat-256color fat-meta fat-meta-256color fat-bs fat-bs-256color
 ICONSIZES = 16 24 32 48 64 128 256
 ICONDIR = $(PREFIX)/share/icons/hicolor
@@ -50,8 +51,8 @@ $(OBJ): config.mk
 fat: $(OBJ)
 	$(CC) -o $@ $(OBJ) $(STLDFLAGS)
 
-fatconf.o: $(CHDR) config.mk
-theme.o: theme.h fatconf.h config.mk
+fatconf.o: fatconf.c $(CHDR) config.mk
+theme.o: theme.c theme.h fatconf.h config.mk
 
 $(COBJ):
 	$(CC) $(STCPPFLAGS_FONTCONF) $(CPPFLAGS) $(CFLAGS) -c $(@:.o=.c)
@@ -71,6 +72,8 @@ check-x11: fat check
 
 check-settings: fat fatconf
 	xvfb-run -a python3 tests/settings.py ./fat ./fatconf
+	python3 tests/fatconf.py ./fatconf
+	xvfb-run -a python3 tests/themes.py ./fat ./fatconf
 
 clean:
 	rm -f fat fatconf $(OBJ) $(COBJ) tests/trail-test\

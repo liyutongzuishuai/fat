@@ -57,38 +57,37 @@ directory in the current directory.
 needs Fontconfig but does not connect to the X server, so it runs without a
 display.
 .SH KEYS
+The interface also takes the mouse: clicking a settings line changes it,
+clicking a button runs it, and the wheel scrolls a list. Every click acts on
+what the screen shows at that moment.
 .TP
 .B Up, Down, j, k
-Move the selection.
+Move the selection in a list.
 .TP
-.B Tab, Shift-Tab
-Switch between the font and theme lists.
+.BR PageUp ", " PageDown
+Move a page at a time in a list.
 .TP
 .B Enter
-Apply the highlighted theme or font.
+Apply the highlighted list entry. On the main screen it opens the first
+settings line, so it is never a no-op.
+.TP
+.B Esc
+Leave a list, or cancel a question.
 .TP
 .B f
-Open the font list. Type to filter the families,
-.B Backspace
-edits the filter,
-.B +
-and
-.B \-
-change the size,
-.B Enter
-applies the highlighted family, and
-.B Esc
-cancels.
+Open the font list. Enter applies the highlighted family.
 .TP
 .B t
-Open the theme list.
+Open the theme list. Enter applies the highlighted theme; the
+.I st
+entry restores the compiled-in st theme.
 .TP
 .B k
 Import
 .IR "$XDG_CONFIG_HOME/kitty/kitty.conf"
 (or
 .IR ~/.config/kitty/kitty.conf )
-and save.
+and save. A missing file is reported on the status line.
 .TP
 .B o
 Import
@@ -97,21 +96,33 @@ Import
 .IR ~/.config/foot/foot.ini )
 and save.
 .TP
+.B c
+Step the background opacity down through 1.0, 0.9, 0.8, 0.7, 0.6 and 0.5, then
+around to 1.0.
+.TP
+.B C
+Step the background opacity up the same way, wrapping at 0.5.
+.TP
 .B s
-Save the settings file.
+Save the settings file and report where it was written.
 .TP
 .B e
 Export the settings into a copy of the fat binary. The interface asks for
-the output path.
+the output path on the status line.
 .TP
 .B r
-Restore the built-in st theme.
-.TP
-.B c
-Cycle the background opacity through 1.0, 0.9, 0.8, 0.7, 0.6, and 0.5.
+Restore the compiled-in st theme.
 .TP
 .B q, Ctrl-C
-Quit without saving.
+Quit.
+.SH LANGUAGE
+The interface is English unless the locale is Chinese. Set
+.I FATCONF_LANG
+to
+.I zh
+or
+.I en
+to choose regardless of the locale.
 .SH OPTIONS
 .TP
 .B show

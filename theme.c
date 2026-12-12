@@ -160,6 +160,28 @@ themevalue(char *v)
 		}
 }
 
+/*
+ * foot writes colours as bare hexadecimal ("4c4f69"), while kitty and Xlib
+ * want the leading marker. Accept both spellings.
+ */
+static void
+themecolour(char *out, size_t len, const char *in)
+{
+	size_t n = strlen(in), i;
+
+	if (n == 3 || n == 6 || n == 8) {
+		for (i = 0; i < n; i++)
+			if (!(in[i] >= '0' && in[i] <= '9') &&
+			    !strchr("abcdefABCDEF", in[i]))
+				break;
+		if (i == n) {
+			snprintf(out, len, "#%s", in);
+			return;
+		}
+	}
+	snprintf(out, len, "%s", in);
+}
+
 static int
 themeisdigit(char c)
 {
@@ -190,35 +212,57 @@ themeunits(const char *value)
  * use are ignored rather than rejected, because a whole terminal
  * configuration is imported, not only its colours.
  */
-static void
-themeset(FatConf *c, const char *key, const char *value, int *changed)
+static int
+themeset(FatConf *c, const char *key, const char *value)
 {
-	char name[32], font[512];
+	char name[32], font[512], colour[64];
 	double size;
 	int i;
 
 	if (!strcmp(key, "foreground") || !strcmp(key, "default_foreground")) {
-		fatconfset(c, "foreground", value);
+		themecolour(colour, sizeof colour, value);
+		fatconfset(c, "foreground", colour);
 	} else if (!strcmp(key, "background") || !strcmp(key, "default_background")) {
-		fatconfset(c, "background", value);
+		themecolour(colour, sizeof colour, value);
+		fatconfset(c, "background", colour);
 	} else if (!strcmp(key, "cursor")) {
-		fatconfset(c, "cursor", value);
+		/* foot writes the cursor colour and its text colour on one line. */
+		char second[64], *space = strchr(value, ' ');
+		if (space) {
+			snprintf(second, sizeof second, "%s", space + 1);
+			themecolour(colour, sizeof colour, second);
+			fatconfset(c, "cursor_text_color", colour);
+			snprintf(font, sizeof font, "%.*s", (int)(space - value), value);
+			themecolour(colour, sizeof colour, font);
+		} else {
+			themecolour(colour, sizeof colour, value);
+		}
+		fatconfset(c, "cursor", colour);
 	} else if (!strcmp(key, "cursor_text_color") || !strcmp(key, "cursor-text")) {
-		fatconfset(c, "cursor_text_color", value);
+		/* A keyword such as "background" is resolved once the file is read. */
+		if (!strcmp(value, "background") || !strcmp(value, "foreground") ||
+		    !strcmp(value, "none"))
+			fatconfset(c, "cursor_text_color", value);
+		else {
+			themecolour(colour, sizeof colour, value);
+			fatconfset(c, "cursor_text_color", colour);
+		}
 	} else if (!strncmp(key, "color", 5) && themeisdigit(key[5])) {
 		snprintf(name, sizeof name, "color%d", atoi(key + 5));
-		fatconfset(c, name, value);
+		themecolour(colour, sizeof colour, value);
+		fatconfset(c, name, colour);
 	} else if ((!strncmp(key, "regular", 7) || !strncmp(key, "bright", 6))) {
 		/* foot ranks the 16 ANSI colours as regular0..7 and bright0..7. */
 		i = atoi(key + (key[0] == 'r' ? 7 : 6));
 		if (i < 0 || i > 7)
-			return;
+			return 0;
 		snprintf(name, sizeof name, "color%d", (key[0] == 'r' ? 0 : 8) + i);
-		fatconfset(c, name, value);
+		themecolour(colour, sizeof colour, value);
+		fatconfset(c, name, colour);
 	} else if (!strcmp(key, "background_opacity") || !strcmp(key, "alpha")) {
 		size = strtod(value, NULL);
 		if (size < 0. || size > 1.)
-			return;
+			return 0;
 		fatconfset(c, "background_opacity", value);
 	} else if (!strcmp(key, "cursor_shape") || !strcmp(key, "cursorshape") ||
 	           !strcmp(key, "style")) {
@@ -230,7 +274,7 @@ themeset(FatConf *c, const char *key, const char *value, int *changed)
 		else if (themeisdigit(value[0]) && atoi(value) <= 7)
 			fatconfset(c, "cursor_shape", value);
 		else
-			return;
+			return 0;
 	} else if (!strcmp(key, "font_family")) {
 		font_pattern(font, sizeof font, value, 0.);
 		fatconfset(c, "font", font);
@@ -239,9 +283,9 @@ themeset(FatConf *c, const char *key, const char *value, int *changed)
 	} else if (!strcmp(key, "font")) {
 		fatconfset(c, "font", value);
 	} else {
-		return;
+		return 0;
 	}
-	(*changed)++;
+	return 1;
 }
 
 /* Replace "~" and resolve a relative path against the including file's dir. */
@@ -320,8 +364,8 @@ themeread(const char *path, FatConf *conf, char *err, size_t errlen, int depth,
 			themeread(inc, conf, err, errlen, depth + 1, changed);
 			continue;
 		}
-		themeset(conf, value, v, changed);
-		ok = 1;
+		if (themeset(conf, value, v))
+			ok = 1;
 	}
 	if (ferror(fp)) {
 		snprintf(err, errlen, "%s: %s", path, strerror(errno));
@@ -358,6 +402,33 @@ themefontsize(FatConf *c)
 	fatconfunset(c, "font_size");
 }
 
+/*
+ * kitty lets a colour name another setting ("cursor_text_color background").
+ * The referenced colour is only known once the file has been read, so the
+ * keywords are resolved at the end; "none" drops the setting.
+ */
+static void
+themeresolve(FatConf *c)
+{
+	static const char *keys[] = {"cursor", "cursor_text_color", "selection"};
+	char fg[64], bg[64], value[64], key[32];
+	int i, okfg, okbg;
+
+	okfg = fatconfget(c, "foreground", fg, sizeof fg);
+	okbg = fatconfget(c, "background", bg, sizeof bg);
+	for (i = 0; i < (int)LEN(keys) - 1; i++) {
+		snprintf(key, sizeof key, "%s", keys[i]);
+		if (!fatconfget(c, key, value, sizeof value))
+			continue;
+		if (!strcmp(value, "none"))
+			fatconfunset(c, key);
+		else if (!strcmp(value, "background") && okbg)
+			fatconfset(c, key, bg);
+		else if (!strcmp(value, "foreground") && okfg)
+			fatconfset(c, key, fg);
+	}
+}
+
 int
 theme_import(const char *path, FatConf *conf, char *err, size_t errlen)
 {
@@ -366,8 +437,10 @@ theme_import(const char *path, FatConf *conf, char *err, size_t errlen)
 	if (err && errlen)
 		err[0] = '\0';
 	ret = themeread(path, conf, err, errlen, 0, &changed);
-	if (!ret)
+	if (!ret) {
 		themefontsize(conf);
+		themeresolve(conf);
+	}
 	return ret;
 }
 

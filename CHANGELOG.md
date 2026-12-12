@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Rework the `fatconf` interface: the main screen shows one row per setting
+  and a row of buttons, every row is a click target and clears before it is
+  redrawn, so nothing is left behind and a narrow window no longer breaks the
+  frame. It speaks Chinese when the locale is Chinese and English otherwise;
+  `FATCONF_LANG` overrides the choice.
+- Import the themes as they are actually published: foot's bare hexadecimal
+  colours gain their `#`, a foot `cursor` line that carries two colours is
+  split into the cursor and its text colour, kitty's `cursor_text_color
+  background` keyword is resolved to the background colour, and a file with
+  no settings at all is reported as a failure instead of a success.
+- Create the settings directory, including missing parents, when saving.
+- Cover the interface with `tests/fatconf.py` (keys, mouse, both languages,
+  narrow windows, every subcommand) and the published catppuccin, dracula and
+  tokyonight themes with `tests/themes.py`, which also checks that fat draws
+  the imported background and colours.
 - Restore the original st look as the compiled-in default: Liberation Mono at
   12 pixels, the upstream st palette with gray90 text on black, a 1-pixel
   border, window decorations, and an opaque background. The Foot-inspired
