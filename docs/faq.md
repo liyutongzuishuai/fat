@@ -2,7 +2,7 @@
 
 ## Why is the terminal background opaque?
 
-Only the default cell background is translucent. Text and explicit background colors, even explicit colors that match the default, stay opaque. The X server must provide a 32-bit ARGB visual and the desktop must run a compositor. Use `fat -A 1` if you prefer an opaque background.
+The default is the original st theme, which uses an opaque background. To make it translucent, set `background_opacity` (or foot's `alpha`) in the settings file, or pass `fat -A 0.9` for one window. Only the default cell background is translucent. Text and explicit background colors, even explicit colors that match the default, stay opaque. The X server must provide a 32-bit ARGB visual and the desktop must run a compositor.
 
 ## How do I get background blur in Niri?
 
@@ -54,4 +54,8 @@ Restarting `fcitx5` from the session normally restores it. For ibus, make sure
 
 ## Where is the configuration?
 
-`make` copies [the defaults](../config.def.h) to `config.h` if it doesn't exist. Edit that generated file, then rebuild. fat does not parse Foot's configuration. Its scrollback does not implement interactive search or line reflow on resize.
+Compiled defaults live in [the defaults](../config.def.h): `make` copies them to `config.h` if it doesn't exist, and editing that generated file and rebuilding changes the built-in look for good.
+
+Runtime settings live in `$XDG_CONFIG_HOME/fat/config` (or `~/.config/fat/config`). The file holds `key=value` lines spelled the way kitty and foot spell them: `font`, `foreground`, `background`, `cursor`, `cursor_text_color`, `color0`..`color15` (or foot's `regular0`..`regular7` and `bright0`..`bright7`), `background_opacity` (or `alpha`), `cursor_shape`, `cursortrailms`, and `cursortrailcells`. A key that is absent keeps the value compiled into `config.h`. Run `fatconf` to edit the file: it picks a font from Fontconfig, picks a theme from the built-in st theme, the kitty and foot theme directories, or `./themes`, and imports a whole `~/.config/kitty/kitty.conf` with <kbd>k</kbd> or a whole `~/.config/foot/foot.ini` with <kbd>o</kbd>. `fatconf` also saves the file. fat reads it when it starts, so open a new window after saving; a running window does not reload it, and the trail shortcuts are the only change that applies live.
+
+`fatconf export [FATBIN] OUT` copies the fat binary and appends the settings to it. fat uses that embedded copy when no settings file exists, but a settings file on the machine still wins. Its scrollback does not implement interactive search or line reflow on resize.

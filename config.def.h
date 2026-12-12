@@ -5,11 +5,11 @@
  *
  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
  */
-static char *font = "BitstromWera Nerd Font Mono,monospace:size=20";
-static int grayscaletext = 1;
-static int borderpx = 0;
-static double backgroundopacity = 0.60;
-static int decorations = 0;
+static char *font = "Liberation Mono:pixelsize=12:antialias=true:autohint=true";
+static int grayscaletext = 0;
+static int borderpx = 1;
+static double backgroundopacity = 1.00;
+static int decorations = 1;
 static int initialwidth = 700, initialheight = 500; /* logical pixels */
 static double fontstep = 0.5; /* points */
 static int scrollbacklines = 1000;
@@ -120,19 +120,33 @@ unsigned int tabspaces = 8; /* must be > 0 */
 
 /* Terminal colors (16 first used in escape sequence) */
 static const char *colorname[] = {
-	/* Foot's dark starlight palette. */
-	"#242424", "#f62b5a", "#47b413", "#e3c401",
-	"#24acd4", "#f2affd", "#13c299", "#e6e6e6",
-	"#616161", "#ff4d51", "#35d450", "#e9e836",
-	"#5dc5f8", "#feabf2", "#24dfc4", "#ffffff",
+	/* 8 normal colors */
+	"black",
+	"red3",
+	"green3",
+	"yellow3",
+	"blue2",
+	"magenta3",
+	"cyan3",
+	"gray90",
+
+	/* 8 bright colors */
+	"gray50",
+	"red",
+	"green",
+	"yellow",
+	"#5c5cff",
+	"magenta",
+	"cyan",
+	"white",
 
 	[255] = 0,
 
 	/* more colors can be added after 255 to use with DefaultXX */
-	"#ffffff", /* cursor */
-	"#ffffff", /* cursor on selected text */
-	"#ffffff", /* default foreground */
-	"#242424", /* default background */
+	"#cccccc",
+	"#555555",
+	"gray90", /* default foreground colour */
+	"black", /* default background colour */
 };
 
 

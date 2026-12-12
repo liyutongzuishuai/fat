@@ -1,0 +1,274 @@
+.TH FATCONF 1 fat\-VERSION
+.SH NAME
+fatconf \- configure fat, its themes, and an exported binary
+.SH SYNOPSIS
+.B fatconf
+.PP
+.B fatconf show
+.PP
+.B fatconf theme list
+.PP
+.BI "fatconf theme set " "name|st"
+.PP
+.BI "fatconf theme save " name
+.PP
+.BI "fatconf import kitty " "[path]"
+.PP
+.BI "fatconf import foot " "[path]"
+.PP
+.BI "fatconf font list " "[filter]"
+.PP
+.BI "fatconf font set " "family " "[size]"
+.PP
+.BI "fatconf export " "[fatbin] out"
+.PP
+.BR fatconf " \\-h | \\-\\-help"
+.PP
+.BR fatconf " \\-v | \\-\\-version"
+.SH DESCRIPTION
+.B fatconf
+edits the settings file that
+.B fat
+reads, and manages themes for it. Without arguments it starts a plain
+terminal interface that shows the current font, a 16-colour preview, the
+cursor shape, and the background opacity. The interface selects a font from
+Fontconfig, selects or restores a theme, imports a whole kitty or foot
+configuration, saves the settings, and exports them into a copy of the fat
+binary.
+.PP
+The settings file holds
+.I key=value
+lines spelled the way kitty and foot spell them: font, colours, cursor,
+background opacity, cursor shape, and the cursor trail. A key that is absent
+keeps the value compiled into
+.BR fat .
+.B fat
+reads the file when it starts, so a running window does not see a change
+until a new one is opened.
+.PP
+The built-in theme is named
+.IR st .
+The theme list starts with it, followed by theme files from the kitty and
+foot theme directories and a
+.I themes
+directory in the current directory.
+.PP
+.B fatconf
+needs Fontconfig but does not connect to the X server, so it runs without a
+display.
+.SH KEYS
+.TP
+.B Up, Down, j, k
+Move the selection.
+.TP
+.B Tab, Shift-Tab
+Switch between the font and theme lists.
+.TP
+.B Enter
+Apply the highlighted theme or font.
+.TP
+.B f
+Open the font list. Type to filter the families,
+.B Backspace
+edits the filter,
+.B +
+and
+.B \-
+change the size,
+.B Enter
+applies the highlighted family, and
+.B Esc
+cancels.
+.TP
+.B t
+Open the theme list.
+.TP
+.B k
+Import
+.IR "$XDG_CONFIG_HOME/kitty/kitty.conf"
+(or
+.IR ~/.config/kitty/kitty.conf )
+and save.
+.TP
+.B o
+Import
+.IR "$XDG_CONFIG_HOME/foot/foot.ini"
+(or
+.IR ~/.config/foot/foot.ini )
+and save.
+.TP
+.B s
+Save the settings file.
+.TP
+.B e
+Export the settings into a copy of the fat binary. The interface asks for
+the output path.
+.TP
+.B r
+Restore the built-in st theme.
+.TP
+.B c
+Cycle the background opacity through 1.0, 0.9, 0.8, 0.7, 0.6, and 0.5.
+.TP
+.B q, Ctrl-C
+Quit without saving.
+.SH OPTIONS
+.TP
+.B show
+Print the settings fat will use, one
+.I key=value
+line per line.
+.TP
+.B theme list
+List the themes, one per line: first
+.I st
+for the built-in theme, then
+.I name
+and
+.I path
+separated by a tab.
+.TP
+.BI "theme set " "name|st"
+Apply the named theme and save the settings.
+.I st
+restores the compiled-in st theme.
+.TP
+.BI "theme save " name
+Save the current settings as the theme file
+.IR "$XDG_CONFIG_HOME/fat/themes/NAME.conf" .
+.TP
+.BI "import kitty " "[path]"
+Import a kitty configuration and save the settings. Without
+.IR path ,
+use
+.IR "$XDG_CONFIG_HOME/kitty/kitty.conf" ,
+or
+.IR ~/.config/kitty/kitty.conf
+when
+.B XDG_CONFIG_HOME
+is unset.
+.TP
+.BI "import foot " "[path]"
+Import a foot configuration and save the settings. Without
+.IR path ,
+use
+.IR "$XDG_CONFIG_HOME/foot/foot.ini" ,
+or
+.IR ~/.config/foot/foot.ini
+when
+.B XDG_CONFIG_HOME
+is unset.
+.TP
+.BI "font list " "[filter]"
+List the Fontconfig families, one per line.
+.I filter
+selects the families that contain it, ignoring case.
+.TP
+.BI "font set " "family " "[size]"
+Write
+.I font=family:size=size
+to the settings and save.
+.I size
+defaults to the current size, 12.
+.TP
+.BI "export " "[fatbin] out"
+Copy the fat binary
+.I fatbin
+to
+.I out
+and append the settings.
+.I fatbin
+defaults to
+.BR $FAT_BIN ,
+then
+.IR ./fat ,
+then
+.B fat
+in
+.BR PATH .
+.TP
+.BR \-h ", " \-\-help
+Print usage information and exit.
+.TP
+.BR \-v ", " \-\-version
+Print version information and exit.
+.SH FILES
+.PP
+.B XDG_CONFIG_HOME
+and
+.B XDG_DATA_HOME
+select the paths below;
+.I ~/.config
+and
+.I ~/.local/share
+are used when they are unset.
+.TP
+.I "$XDG_CONFIG_HOME/fat/config"
+The settings file, one
+.I key=value
+line per setting. This is the file
+.B fat
+reads; a key that is absent keeps the value compiled into fat.
+.TP
+.I "$XDG_CONFIG_HOME/fat/themes/NAME.conf"
+Themes saved by
+.BR "theme save" .
+.TP
+.B kitty themes
+Theme files in
+.IR "$XDG_CONFIG_HOME/kitty/themes" ,
+.IR ~/.config/kitty/themes ,
+.IR "$XDG_DATA_HOME/kitty/themes" ,
+or
+.IR ~/.local/share/kitty/themes .
+.TP
+.B foot themes
+Theme files in
+.IR "$XDG_CONFIG_HOME/foot/themes" ,
+.IR ~/.config/foot/themes ,
+.IR "$XDG_DATA_HOME/foot/themes" ,
+or
+.IR ~/.local/share/foot/themes .
+.TP
+.I ./themes
+Theme files in the
+.I themes
+directory of the current directory.
+.SH EXAMPLES
+Start the interface:
+.PP
+.RS 4
+.nf
+fatconf
+.fi
+.RE
+.PP
+List the themes, apply one, and check the result:
+.PP
+.RS 4
+.nf
+fatconf theme list
+fatconf theme set st
+fatconf show
+.fi
+.RE
+.PP
+Set a font, import a kitty configuration, and keep the result as a theme:
+.PP
+.RS 4
+.nf
+fatconf font set "Liberation Mono" 14
+fatconf import kitty
+fatconf theme save my-kitty-theme
+.fi
+.RE
+.PP
+Copy a fat binary and embed the current settings:
+.PP
+.RS 4
+.nf
+fatconf export ./fat ./fat-my-theme
+.fi
+.RE
+.SH SEE ALSO
+.BR fat (1)

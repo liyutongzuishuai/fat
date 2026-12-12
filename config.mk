@@ -19,9 +19,13 @@ INCS = -I$(X11INC) `$(PKG_CONFIG) --cflags $(PKGS)`
 LIBS = -L$(X11LIB) `$(PKG_CONFIG) --libs $(PKGS)` -lutil -lm -lrt
 
 # flags
-STCPPFLAGS = -DVERSION=\"$(VERSION)\" -D_XOPEN_SOURCE=600
+STCPPFLAGS = -DVERSION=\"$(VERSION)\" -D_XOPEN_SOURCE=600 -D_DEFAULT_SOURCE
 STCFLAGS = $(INCS) $(STCPPFLAGS) $(CPPFLAGS) $(CFLAGS)
 STLDFLAGS = $(LIBS) $(LDFLAGS)
+
+# The settings interface uses fontconfig only, so it builds without X11.
+STCPPFLAGS_FONTCONF = $(STCPPFLAGS) `$(PKG_CONFIG) --cflags fontconfig`
+STLDFLAGS_FONTCONF = `$(PKG_CONFIG) --libs fontconfig` -lm $(LDFLAGS)
 
 # OpenBSD (libraries such as libpng may require PKG_CONFIG_PATH):
 #CPPFLAGS = -D_BSD_SOURCE

@@ -6,21 +6,22 @@
 
 [简体中文](README.zh-CN.md) · [Troubleshooting](docs/faq.md) · [Changelog](CHANGELOG.md)
 
-fat (*fuck al termial*) is a terminal emulator built on [suckless st](https://st.suckless.org/) for Linux desktops running X11 or XWayland. It pairs a Foot-inspired profile with inline graphics and a fading cursor trail. It uses C, Xft, and XRender, not OpenGL or a GUI toolkit.
+fat (*fuck al termial*) is a terminal emulator built on [suckless st](https://st.suckless.org/) for Linux desktops running X11 or XWayland. It pairs the original st look with inline graphics and a fading cursor trail. It uses C, Xft, and XRender, not OpenGL or a GUI toolkit.
 
-![fat running fastfetch in a frameless, translucent window over a wallpaper](docs/screenshot.jpg)
+![fat running fastfetch over a wallpaper](docs/screenshot.jpg)
 
 ## What it includes
 
 - **Kitty static graphics:** inline PNG, RGB, and RGBA images with transparency, scaling, cropping, layering, and scrolling.
 - **Cursor trail:** the cursor moves immediately, and the trail tapers and fades over 400 ms by default while reaching 18 cells behind it. <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>[</kbd>/<kbd>]</kbd> changes the duration in 100 ms steps and <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd>/<kbd>.</kbd> the reach in 2 cell steps; both are written to `$XDG_CONFIG_HOME/fat/config` and persist across restarts. It schedules no animation frames at rest.
-- **Foot-inspired defaults:** a frameless window, dark Starlight colors, a 60%-opaque default background, and BitstromWera Nerd Font Mono at 20 pt if installed. An ordinary monospace font works as a fallback. Foot is not a dependency.
+- **st defaults:** the original st theme: Liberation Mono at 12 pixels, the upstream st palette with gray90 text on black, a 1-pixel border, decorated windows, and an opaque background. An ordinary monospace font works as a fallback.
+- **Runtime settings:** `$XDG_CONFIG_HOME/fat/config` (or `~/.config/fat/config`) changes the font, colors, background opacity, cursor, and trail without a rebuild. `fatconf` edits the file and imports kitty or foot themes; a key that is absent keeps the compiled-in value.
 - **Scrollback:** the main screen retains up to 1,000 lines. Use the wheel or <kbd>Shift</kbd> + <kbd>Page Up</kbd>/<kbd>Page Down</kbd>; typing or pasting returns to live output. Drag a selection past the top or bottom edge of the window and it keeps scrolling while the button is held, so <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> can copy more than one screen of history.
 - **Input methods:** composed input works with fcitx5 or ibus over XIM, even when the session only exported the input method to Wayland clients.
 
 ## Build and run
 
-Install a C compiler, `make`, `pkg-config`, `tic`, and development packages for X11, Xft, XRender, Fontconfig, FreeType, libpng, and zlib.
+Install a C compiler, `make`, `pkg-config`, `tic`, and development packages for X11, Xft, XRender, Fontconfig, FreeType, libpng, and zlib. `make` builds both `fat` and `fatconf`; `fatconf` needs Fontconfig only, while the X11 packages are for fat itself.
 
 **Fedora**
 
@@ -55,7 +56,7 @@ To install without root (add `$HOME/.local/bin` to your `PATH`):
 make PREFIX="$HOME/.local" TERMINFO="$HOME/.terminfo" install
 ```
 
-`make install` also installs `fat.desktop` and hicolor icons under `share/applications` and `share/icons`, so launchers and taskbars show fat's icon instead of a generic terminal.
+`make install` also installs `fatconf` to the same bin directory, the man pages, `fat.desktop`, and hicolor icons under `share/applications` and `share/icons`, so launchers and taskbars show fat's icon instead of a generic terminal.
 
 fat sets `TERM=fat-256color`. For SSH hosts that don't recognize it, see [the terminfo instructions](docs/faq.md#what-if-a-remote-host-does-not-recognize-fat-256color).
 
@@ -102,15 +103,45 @@ the caret position on every move so the candidates appear next to it.
 
 ## Customize
 
+Override a setting for one window:
+
 ```sh
 fat -f 'monospace:size=14'   # Override the font
 fat -A 1                    # Use an opaque background
 fat -N                      # Disable the cursor trail for this window
 ```
 
-The defaults are in [config.def.h](config.def.h). On the first build, `make` copies them to `config.h`; edit that generated file and rebuild to customize. The trail is controlled by `cursortrailms` (duration), `cursortrailcells` (reach in cells), and `cursortrailopacity`; graphics use a bounded 32 MiB image cache by default. See `man fat` for the CLI and the [FAQ](docs/faq.md#how-do-i-get-background-blur-in-niri) for background blur in Niri.
+For lasting changes, run `fatconf`:
 
-`cursortrailms` and `cursortrailcells` in `config.h` only seed values: at startup fat reads `cursortrailms=` and `cursortrailcells=` from `$XDG_CONFIG_HOME/fat/config` (or `~/.config/fat/config`) when that file exists, and the trail shortcuts rewrite both. Delete the line to return to the compiled default. `fat -N` disables the trail for one window without touching the saved value, and a trail shortcut pressed in that window turns the trail back on.
+```sh
+fatconf
+```
+
+`fatconf` edits `$XDG_CONFIG_HOME/fat/config` (or `~/.config/fat/config`), a list of `key=value` lines:
+
+| Key | Value |
+| --- | --- |
+| `font` | A Fontconfig pattern, such as `Liberation Mono:pixelsize=12` |
+| `foreground`, `background` | Default text and cell colors |
+| `cursor`, `cursor_text_color` | Cursor colors |
+| `color0`..`color15` | The 16 ANSI colors; foot's `regular0`..`regular7` and `bright0`..`bright7` are accepted too |
+| `background_opacity` (or `alpha`) | `0.0` to `1.0` |
+| `cursor_shape` | `block`, `beam`, `underline`, or `0`..`7` |
+| `cursortrailms`, `cursortrailcells` | Trail duration and reach |
+
+A key that is absent keeps the value compiled into `config.h`. fat reads the file when it starts, so open a new window after saving; the trail shortcuts rewrite their two keys immediately. `fat -f` and `-A` override the file for one window.
+
+In `fatconf`, a font picker selects a family and size from Fontconfig, and a theme picker selects the built-in st theme or a theme file found in the kitty and foot theme directories or `./themes`. <kbd>k</kbd> imports a whole kitty config (`~/.config/kitty/kitty.conf`) and <kbd>o</kbd> a whole foot config (`~/.config/foot/foot.ini`). <kbd>s</kbd> saves the settings file. To carry the settings to a machine where no settings file exists, export a binary:
+
+```sh
+fatconf export [FATBIN] OUT
+```
+
+fat reads the settings appended to `OUT`; a settings file on the machine still wins.
+
+The compiled defaults are in [config.def.h](config.def.h). On the first build, `make` copies them to `config.h`; edit that generated file and rebuild to customize. The trail is controlled by `cursortrailms` (duration), `cursortrailcells` (reach in cells), and `cursortrailopacity`; graphics use a bounded 32 MiB image cache by default. See `man fat`, `man fatconf`, and the [FAQ](docs/faq.md#how-do-i-get-background-blur-in-niri) for background blur in Niri.
+
+`cursortrailms` and `cursortrailcells` in `config.h` only seed values: at startup fat reads them from `$XDG_CONFIG_HOME/fat/config` (or `~/.config/fat/config`) when that file exists, and the trail shortcuts rewrite both. Delete the line to return to the compiled default. `fat -N` disables the trail for one window without touching the saved value, and a trail shortcut pressed in that window turns the trail back on.
 
 ## Tests and license
 

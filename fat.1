@@ -54,12 +54,13 @@ fat \- lightweight X11 terminal
 .SH DESCRIPTION
 .B fat
 is a lightweight X11 terminal based on st, with Kitty static graphics and a
-configurable cursor trail. Its default appearance and common shortcuts
-follow a Foot-style profile.
+configurable cursor trail. Its default appearance is the original st theme:
+Liberation Mono at 12 pixels, the upstream st palette with gray90 text on
+black, a one-pixel border, window decorations, and an opaque background.
 .SH OPTIONS
 .TP
 .BI \-A " opacity"
-Set default background opacity between 0 and 1 (default 0.60).
+Set default background opacity between 0 and 1 (default 1.00).
 Text and explicit cell backgrounds remain opaque.
 Transparency requires an ARGB visual and a compositor.
 .TP
@@ -213,18 +214,71 @@ Paste from the clipboard selection.
 .SH CUSTOMIZATION
 .B fat
 can be customized by creating a custom config.h and (re)compiling the source
-code. This keeps it fast, secure and simple.
-The cursor trail duration and reach in config.h are only starting values:
-when
+code. This keeps it fast, secure and simple. The values compiled from
+config.h are defaults: at startup
+.B fat
+also reads
 .IR "$XDG_CONFIG_HOME/fat/config"
 (or
-.IR ~/.config/fat/config )
-contains
+.IR ~/.config/fat/config ),
+a list of
+.I key=value
+lines spelled the way kitty and foot spell them. A key that is absent keeps
+the compiled value.
+.PP
+The file may set
+.IR font ,
+.IR foreground ,
+.IR background ,
+.IR cursor ,
+.IR cursor_text_color ,
+.IR color0 " through " color15
+(or foot's
+.IR regular0 " through " regular7
+and
+.IR bright0 " through " bright7 ),
+.IR background_opacity
+(or
+.IR alpha ),
+.IR cursor_shape ,
+.IR cursortrailms ,
+and
+.IR cursortrailcells .
+The
+.B \-f
+and
+.B \-A
+options override the file for one window.
+.B fatconf
+edits the file, imports a whole kitty or foot configuration, and exports a
+copy of the binary with the settings embedded. See
+.BR fatconf (1).
+.PP
+The cursor trail duration and reach in config.h are only starting values:
+when the settings file contains
 .I cursortrailms
 or
 .I cursortrailcells
 lines, those values win, and the trail shortcuts rewrite them. Remove a line
 to fall back to the compiled default for that setting.
+.SH FILES
+.TP
+.I "$XDG_CONFIG_HOME/fat/config"
+Runtime settings, one
+.I key=value
+line per setting. Read when
+.B fat
+starts, so a running window keeps the values it was opened with.
+.TP
+.I ~/.config/fat/config
+The same file when
+.B XDG_CONFIG_HOME
+is unset or empty.
+.TP
+.I config.h
+Build-time defaults, copied from config.def.h by
+.B make
+on the first build.
 .SH ENVIRONMENT
 .TP
 .B FAT_TERM
@@ -234,6 +288,7 @@ See the LICENSE file for the authors.
 .SH LICENSE
 See the LICENSE file for the terms of redistribution.
 .SH SEE ALSO
+.BR fatconf (1),
 .BR tabbed (1),
 .BR utmp (1),
 .BR stty (1),

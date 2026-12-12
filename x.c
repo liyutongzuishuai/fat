@@ -77,6 +77,7 @@ static void trailreach(const Arg *);
 
 /* config.h for applying patches and the configuration. */
 #include "config.h"
+#include "fatconf.h"
 
 /* XEMBED messages */
 #define XEMBED_FOCUS_IN  4
@@ -170,7 +171,6 @@ static void xtrailpaint(int);
 static void xtrailframe(double);
 static void xtrailmaskinit(void);
 static void trailcommit(void);
-static void xtrailconfigload(void);
 static void xtrailconfigsave(void);
 static double xclock(void);
 static void xdrawglyph(Glyph, int, int, XRenderColor *);
@@ -305,6 +305,10 @@ static char *opt_io    = NULL;
 static char *opt_line  = NULL;
 static char *opt_name  = NULL;
 static char *opt_title = NULL;
+static int opt_alpha = 0;       /* -A was given, so it outranks the store */
+static FatConf settings;        /* $XDG_CONFIG_HOME/fat/config */
+static FatConf embedded;        /* settings appended to this executable */
+static char *confcolor[LEN(colorname)]; /* colour names in effect */
 
 static uint buttons; /* bit field of pressed buttons */
 /* Selecting beyond the window's top or bottom edge scrolls the history while
@@ -999,7 +1003,7 @@ xloadcolor(int i, const char *name, Color *ncolor)
 			return XftColorAllocValue(xw.dpy, xw.vis,
 			                          xw.cmap, &color, ncolor);
 		} else
-			name = colorname[i];
+			name = confcolor[i];
 	}
 
 	return XftColorAllocName(xw.dpy, xw.vis, xw.cmap, name, ncolor);
@@ -1022,8 +1026,15 @@ xloadcols(void)
 
 	for (i = 0; i < dc.collen; i++)
 		if (!xloadcolor(i, NULL, &dc.col[i])) {
-			if (colorname[i])
-				die("could not allocate color '%s'\n", colorname[i]);
+			/* A colour from a theme must not leave the terminal unusable. */
+			if (i < LEN(confcolor) && confcolor[i] != colorname[i]) {
+				fprintf(stderr, "fat: ignoring color '%s'\n", confcolor[i]);
+				confcolor[i] = (char *)colorname[i];
+				if (xloadcolor(i, NULL, &dc.col[i]))
+					continue;
+			}
+			if (confcolor[i])
+				die("could not allocate color '%s'\n", confcolor[i]);
 			else
 				die("could not allocate color %d\n", i);
 		}
@@ -1584,13 +1595,13 @@ xinit(void)
 	cursor = XCreateFontCursor(xw.dpy, mouseshape);
 	XDefineCursor(xw.dpy, xw.win, cursor);
 
-	if (XParseColor(xw.dpy, xw.cmap, colorname[mousefg], &xmousefg) == 0) {
+	if (XParseColor(xw.dpy, xw.cmap, confcolor[mousefg], &xmousefg) == 0) {
 		xmousefg.red   = 0xffff;
 		xmousefg.green = 0xffff;
 		xmousefg.blue  = 0xffff;
 	}
 
-	if (XParseColor(xw.dpy, xw.cmap, colorname[mousebg], &xmousebg) == 0) {
+	if (XParseColor(xw.dpy, xw.cmap, confcolor[mousebg], &xmousebg) == 0) {
 		xmousebg.red   = 0x0000;
 		xmousebg.green = 0x0000;
 		xmousebg.blue  = 0x0000;
@@ -2122,109 +2133,135 @@ xtrailreset(void)
 }
 
 /*
- * The trail duration lives in a small key=value file so the shortcuts can
- * change it for every later window without rebuilding. A missing or
- * unreadable file simply keeps the value compiled into config.h.
+ * Settings come from three places: config.h, a settings file written by the
+ * interface or the trail shortcuts, and a copy embedded in the executable by
+ * fatconf export. The file wins over an embedded copy, so a binary exported
+ * with one theme still follows the local settings when there are any.
  */
-static int
-xtrailconfigpath(char *path, size_t len)
+static const char *
+confget(const char *key, char *value, size_t len)
 {
-	const char *home = getenv("HOME"), *xdg = getenv("XDG_CONFIG_HOME");
-	int n;
+	if (fatconfget(&settings, key, value, len))
+		return value;
+	if (fatconfget(&embedded, key, value, len))
+		return value;
+	return NULL;
+}
 
-	if (!xdg || !*xdg) {
-		if (!home || !*home)
-			return 0;
-		n = snprintf(path, len, "%s/.config", home);
-		if (n < 0 || (size_t)n >= len)
-			return 0;
-		if (mkdir(path, 0700) < 0 && errno != EEXIST)
-			return 0;
-		if ((size_t)n + sizeof "/fat" > len)
-			return 0;
-		snprintf(path + n, len - n, "/fat");
-		n = strlen(path);
-		if (mkdir(path, 0700) < 0 && errno != EEXIST)
-			return 0;
-	} else {
-		n = snprintf(path, len, "%s/fat", xdg);
-		if (n < 0 || (size_t)n >= len)
-			return 0;
-		mkdir(path, 0700);
-	}
-	n = strlen(path);
-	if ((size_t)n + sizeof "/config" > len)
+static int
+confgetnumber(const char *key, double *out)
+{
+	char value[64], *end;
+	double d;
+
+	if (!confget(key, value, sizeof value))
 		return 0;
-	snprintf(path + n, len - n, "/config");
+	d = strtod(value, &end);
+	if (end == value || (*end && *end != ' '))
+		return 0;
+	*out = d;
 	return 1;
 }
 
-static int
-xtrailconfignumber(const char *p, const char *key, unsigned long *value)
+/* Both kitty and foot name the 16 ANSI colours differently. */
+static void
+confcolors(void)
 {
-	size_t len = strlen(key);
-	char *end;
+	static const char *kitty[16] = {
+		"color0", "color1", "color2", "color3", "color4", "color5",
+		"color6", "color7", "color8", "color9", "color10", "color11",
+		"color12", "color13", "color14", "color15",
+	};
+	static const char *foot[16] = {
+		"regular0", "regular1", "regular2", "regular3",
+		"regular4", "regular5", "regular6", "regular7",
+		"bright0", "bright1", "bright2", "bright3",
+		"bright4", "bright5", "bright6", "bright7",
+	};
+	const char *name;
+	char value[64];
+	int i;
 
-	if (strncmp(p, key, len))
-		return 0;
-	p += len;
-	while (isspace((unsigned char)*p))
-		p++;
-	if (*p != '=' && *p != ':')
-		return 0;
-	p++;
-	errno = 0;
-	*value = strtoul(p, &end, 10);
-	return !errno && end != p;
+	for (i = 0; i < LEN(confcolor); i++)
+		confcolor[i] = (char *)colorname[i];
+
+	for (i = 0; i < 16; i++) {
+		name = confget(kitty[i], value, sizeof value) ? value :
+		       confget(foot[i], value, sizeof value) ? value : NULL;
+		if (name)
+			confcolor[i] = xstrdup(name);
+	}
+	if (confget("foreground", value, sizeof value) ||
+	    confget("default_foreground", value, sizeof value))
+		confcolor[defaultfg] = xstrdup(value);
+	if (confget("background", value, sizeof value) ||
+	    confget("default_background", value, sizeof value))
+		confcolor[defaultbg] = xstrdup(value);
+	if (confget("cursor", value, sizeof value))
+		confcolor[defaultcs] = xstrdup(value);
+	if (confget("cursor_text_color", value, sizeof value))
+		confcolor[defaultrcs] = xstrdup(value);
 }
 
 static void
-xtrailconfigload(void)
+confcursor(char *value)
 {
-	char path[PATH_MAX], line[128], *p;
-	unsigned long value;
-	FILE *fp;
-	int found = 0;
-
-	if (!xtrailconfigpath(path, sizeof path) || !(fp = fopen(path, "r")))
-		return;
-	while (fgets(line, sizeof line, fp)) {
-		p = line;
-		while (isspace((unsigned char)*p))
-			p++;
-		if (*p == '#' || *p == '\0' || *p == '\n')
-			continue;
-		if (xtrailconfignumber(p, "cursortrailms", &value)) {
-			cursortrailms = (unsigned int)MIN(value,
-			                                  (unsigned long)CURSOR_TRAIL_MAX_MS);
-			found++;
-		} else if (xtrailconfignumber(p, "cursortrailcells", &value)) {
-			cursortrailcells = (unsigned int)MIN(value,
-			                                     (unsigned long)CURSOR_TRAIL_MAX_CELLS);
-			found++;
-		}
-		if (found == 2)
-			break;
-	}
-	fclose(fp);
+	if (!strcmp(value, "block"))
+		cursorshape = 2;
+	else if (!strcmp(value, "beam") || !strcmp(value, "bar"))
+		cursorshape = 6;
+	else if (!strcmp(value, "underline"))
+		cursorshape = 4;
+	else if (BETWEEN(atoi(value), 0, 7))
+		cursorshape = (unsigned int)atoi(value);
 }
 
+static void
+fatconfapply(void)
+{
+	char value[512], exe[PATH_MAX];
+	double d;
+
+	fatconfload(&settings);
+	if (fatconfself(exe, sizeof exe))
+		fatconfembedread(exe, &embedded);
+
+	confcolors();
+
+	if (!opt_font && (confget("font", value, sizeof value) ||
+	                  confget("font_family", value, sizeof value)))
+		font = xstrdup(value);
+
+	if (!opt_alpha &&
+	    ((confget("background_opacity", value, sizeof value) ||
+	      confget("alpha", value, sizeof value)) &&
+	     (d = strtod(value, NULL), d >= 0. && d <= 1.)))
+		backgroundopacity = d;
+
+	if (confget("cursor_shape", value, sizeof value) ||
+	    confget("cursorshape", value, sizeof value))
+		confcursor(value);
+
+	if (confgetnumber("cursortrailms", &d))
+		cursortrailms = (unsigned int)MIN(d, (double)CURSOR_TRAIL_MAX_MS);
+	if (confgetnumber("cursortrailcells", &d))
+		cursortrailcells = (unsigned int)MIN(d, (double)CURSOR_TRAIL_MAX_CELLS);
+}
+
+/* Reload before writing, so settings the interface changed in the meantime stay. */
 static void
 xtrailconfigsave(void)
 {
-	char path[PATH_MAX], tmp[PATH_MAX];
-	FILE *fp;
-	int ok;
+	char value[32];
+	FatConf c;
 
-	if (!xtrailconfigpath(path, sizeof path) ||
-	    (size_t)snprintf(tmp, sizeof tmp, "%s.tmp", path) >= sizeof tmp ||
-	    !(fp = fopen(tmp, "w")))
-		return;
-	ok = fprintf(fp, "# fat settings; rewritten by the cursor trail shortcuts.\n"
-	                 "cursortrailms=%u\n"
-	                 "cursortrailcells=%u\n", cursortrailms, cursortrailcells) > 0;
-	if (fclose(fp) < 0 || !ok || rename(tmp, path) < 0)
-		unlink(tmp);
+	fatconfload(&c);
+	snprintf(value, sizeof value, "%u", cursortrailms);
+	fatconfset(&c, "cursortrailms", value);
+	snprintf(value, sizeof value, "%u", cursortrailcells);
+	fatconfset(&c, "cursortrailcells", value);
+	fatconfsave(&c);
+	free(c.buf);
 }
 
 /*
@@ -2771,6 +2808,7 @@ main(int argc, char *argv[])
 		if (!*arg || *end || !BETWEEN(alpha, 0., 1.))
 			usage();
 		backgroundopacity = alpha;
+		opt_alpha = 1;
 		break;
 	}
 	case 'a':
@@ -2820,7 +2858,7 @@ main(int argc, char *argv[])
 	} ARGEND;
 
 run:
-	xtrailconfigload();
+	fatconfapply();
 
 	if (argc > 0) /* eat all remaining arguments */
 		opt_cmd = argv;

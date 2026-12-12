@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Restore the original st look as the compiled-in default: Liberation Mono at
+  12 pixels, the upstream st palette with gray90 text on black, a 1-pixel
+  border, window decorations, and an opaque background. The Foot-inspired
+  defaults are gone.
+- Read runtime settings from `$XDG_CONFIG_HOME/fat/config` (or
+  `~/.config/fat/config`): `key=value` lines spelled the way kitty and foot
+  spell them. The file can set `font`, `foreground`, `background`, `cursor`,
+  `cursor_text_color`, `color0`..`color15` (or foot's `regular0`..`regular7`
+  and `bright0`..`bright7`), `background_opacity` (or `alpha`),
+  `cursor_shape`, `cursortrailms`, and `cursortrailcells`. A key that is
+  absent keeps the value compiled into `config.h`.
+- Add `fatconf`, a terminal interface that picks a font from Fontconfig and a
+  theme from the built-in st theme, the kitty and foot theme directories, or
+  `./themes`, imports a whole `kitty.conf` or `foot.ini` with one key, and
+  saves the settings file.
+- Add `fatconf export [FATBIN] OUT`, which copies the fat binary and appends
+  the settings to it. fat reads the embedded copy when no settings file is
+  present; a settings file on the machine still wins.
+- Kitty graphics, scrollback, the cursor trail, XIM input methods, and the
+  terminfo entry are unchanged.
 - Give the window an application icon (`_NET_WM_ICON`) and install
   `fat.desktop` with hicolor icons, so launchers and taskbars show fat
   instead of a generic terminal.

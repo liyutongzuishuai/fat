@@ -38,7 +38,29 @@ for name, result, args in (
 ESC, ST = b"\x1b", b"\x1b\\"
 BACKGROUND, RED, GREEN, BLUE = 0x242424, 0xFF0000, 0x00FF00, 0x0000FF
 WHITE, TRANSLUCENT = 0xFFFFFF, 0x99151515
-BORDER = 0
+STBG, STCURSOR, STBG_TRANSLUCENT = 0x000000, 0xCCCCCC, 0x99000000
+BORDER = 1
+
+# The appearance tests read the compiled-in st defaults, so they run without a
+# settings file. Everything else uses this baseline so that the palette stays
+# known while the built-in theme can change: it is written into the temporary
+# settings directory that terminal() gives each run.
+BASELINE = """\
+foreground=#ffffff
+background=#242424
+cursor=#ffffff
+cursor_text_color=#242424
+color0=#242424
+color8=#242424
+"""
+
+# Written in kitty's spelling, as a theme import would, and read back below.
+SETTINGS_RED, SETTINGS_CURSOR = 0xCC0000, 0x8899AA
+SETTINGS = BASELINE + """\
+color1=#cc0000
+background=#101010
+cursor=#8899aa
+"""
 
 # Upper bound for the cursor trail to settle. The duration is cursortrailms
 # (400 ms by default), so this stays generous if the default is lengthened.
@@ -225,6 +247,13 @@ class Terminal:
             X.XDestroyImage(picture)
 
 
+def write_settings(config, text):
+    """Write a settings file; terminal() leaves a directory it did not create."""
+    (Path(config) / "fat").mkdir(exist_ok=True)
+    (Path(config) / "fat" / "config").write_text(text)
+    return config
+
+
 @contextmanager
 def terminal(fat, *opts, config=None, geometry="40x12"):
     parent, peer = socket.socketpair()
@@ -239,6 +268,7 @@ def terminal(fat, *opts, config=None, geometry="40x12"):
     owned = config is None
     if owned:
         config = tempfile.mkdtemp(prefix="fat-config-")
+        write_settings(config, BASELINE)
     env["XDG_CONFIG_HOME"] = config
     proc = subprocess.Popen([fat, *opts, "-g", geometry, "-e", sys.executable,
                              __file__, "--child", str(peer.fileno())],
@@ -551,31 +581,46 @@ def autoscroll(t):
 
 
 def appearance(t):
+    """The compiled-in st defaults, with -A 0.6 to exercise translucency."""
     t.focus()
     t.send(ESC + b"[?25l")
-    t.expect_pixel(2, 2, TRANSLUCENT, argb=True)
-    t.send(ESC + b"]11;?\a", ESC + b"]11;rgb:2424/2424/2424\a")
+    t.expect_pixel(2, 2, STBG_TRANSLUCENT, argb=True)
+    t.send(ESC + b"]11;?\a", ESC + b"]11;rgb:0000/0000/0000\a")
     t.send(cup(2, 2) + ESC + b"[40m " + ESC + b"[0m " +
-           ESC + b"[48;2;36;36;36m " + ESC + b"[0m")
-    t.expect_pixel(2, 2, 0xFF242424, argb=True)
-    t.expect_pixel(2, 3, TRANSLUCENT, argb=True)
-    t.expect_pixel(2, 4, 0xFF242424, argb=True)
+           ESC + b"[48;2;0;0;0m " + ESC + b"[0m")
+    t.expect_pixel(2, 2, 0xFF000000, argb=True)
+    t.expect_pixel(2, 3, STBG_TRANSLUCENT, argb=True)
+    t.expect_pixel(2, 4, 0xFF000000, argb=True)
     t.send(cup(3, 2) + apc("a=T,f=32,i=7,s=1,v=1,c=1,r=1,C=1", bytes([0, 0, 255, 128])), reply(7))
-    t.expect_pixel(3, 2, 0xCC0A0A8A, argb=True)
+    t.expect_pixel(3, 2, 0xCC000080, argb=True)
     t.send(apc("a=d,d=I,i=7,q=2"))
-    t.expect_pixel(3, 2, TRANSLUCENT, argb=True)
+    t.expect_pixel(3, 2, STBG_TRANSLUCENT, argb=True)
     t.send(cup(4, 2) + ESC + b"[?25h")
-    t.expect_pixel(4, 2, 0xFFFFFFFF, argb=True)
+    t.expect_pixel(4, 2, 0xFF000000 | STCURSOR, argb=True)
     t.send(cup(4, 9))
-    t.expect_pixel(4, 9, 0xFFFFFFFF, argb=True)
-    t.expect_pixel(4, 2, TRANSLUCENT, argb=True, timeout=TRAIL_SETTLE)
+    t.expect_pixel(4, 9, 0xFF000000 | STCURSOR, argb=True)
+    t.expect_pixel(4, 2, STBG_TRANSLUCENT, argb=True, timeout=TRAIL_SETTLE)
     if xprop := shutil.which("xprop"):
-        hints = subprocess.check_output([xprop, "-id", str(t.win), "_MOTIF_WM_HINTS"], text=True)
-        assert re.search(r"0x2, 0x0, 0x0, 0x0, 0x0", hints), hints
+        # The st defaults ask for decorations, so no undecorated hint is set.
+        hints = subprocess.run([xprop, "-id", str(t.win), "_MOTIF_WM_HINTS"],
+                               check=False, stdout=subprocess.PIPE, text=True).stdout
+        assert not re.search(r"0x2, 0x0, 0x0, 0x0, 0x0", hints), hints
         # xprop renders a set _NET_WM_ICON back as the sizes it contains.
         icon = subprocess.check_output([xprop, "-id", str(t.win), "_NET_WM_ICON"], text=True)
         assert "Icon (32 x 32)" in icon, icon[:200]
-    print("Foot-style background alpha, opaque cursor and SGR colors, frameless hints, window icon and Kitty alpha OK")
+    print("st background alpha, opaque cursor and SGR colors, decorations, window icon and Kitty alpha OK")
+
+
+def settings(t):
+    """A file written by fatconf, or by a theme import, decides the palette."""
+    t.focus()
+    t.send(ESC + b"]11;?\a", ESC + b"]11;rgb:1010/1010/1010\a")
+    t.send(cup(2, 2) + ESC + b"[41m " + ESC + b"[0m ")
+    t.expect_pixel(2, 2, SETTINGS_RED)
+    t.expect_pixel(2, 3, 0x101010)
+    t.send(cup(2, 4) + ESC + b"[?25h")
+    t.expect_pixel(2, 4, SETTINGS_CURSOR)
+    print("settings file background, red and cursor colours are applied")
 
 
 def history(t):
@@ -662,12 +707,22 @@ if __name__ == "__main__":
             history(t)
         with terminal(fat, *baseline, geometry="40x12+60+90") as t:
             autoscroll(t)
+        with tempfile.TemporaryDirectory(prefix="fat-defaults-") as config:
+            with terminal(fat, "-A", "0.6", config=config) as t:
+                appearance(t)
         with terminal(fat) as t:
-            appearance(t)
             font_zoom(t)
+        with tempfile.TemporaryDirectory(prefix="fat-settings-") as config:
+            write_settings(config, SETTINGS)
+            with terminal(fat, config=config) as t:
+                settings(t)
+        # The trail checks poll for a white cursor against a dark background,
+        # so they use the baseline instead of the compiled-in theme.
         with tempfile.TemporaryDirectory(prefix="fat-trail-") as config:
+            write_settings(config, BASELINE)
             with terminal(fat, *baseline, config=config) as t:
                 trail_shortcut(t, config)
         with tempfile.TemporaryDirectory(prefix="fat-trail-") as config:
+            write_settings(config, BASELINE)
             with terminal(fat, "-N", *baseline, config=config) as t:
                 trail_revive(t, config)

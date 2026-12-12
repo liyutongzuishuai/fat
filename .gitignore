@@ -4,3 +4,4 @@
 /fat-*.tar.gz
 /tests/trail-test
 /tests/__pycache__/
+/fatconf

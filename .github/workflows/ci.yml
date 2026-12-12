@@ -24,8 +24,11 @@ jobs:
             ncurses-bin xvfb xauth python3 fonts-liberation libxtst6
       - name: Build and test under Xvfb
         run: make -j2 check-x11
+      - name: Check the settings interface and binary export
+        run: xvfb-run -a python3 tests/settings.py ./fat ./fatconf
       - name: Check staged install
         run: |
           make DESTDIR="$RUNNER_TEMP/fat-stage" install
           TERMINFO="$RUNNER_TEMP/fat-stage/usr/local/share/terminfo" infocmp fat-256color
           "$RUNNER_TEMP/fat-stage/usr/local/bin/fat" -v
+          "$RUNNER_TEMP/fat-stage/usr/local/bin/fatconf" --version
