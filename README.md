@@ -127,11 +127,12 @@ fatconf
 | `color0`..`color15` | The 16 ANSI colors; foot's `regular0`..`regular7` and `bright0`..`bright7` are accepted too |
 | `background_opacity` (or `alpha`) | `0.0` to `1.0` |
 | `cursor_shape` | `block`, `beam`, `underline`, or `0`..`7` |
+| `decorations` | `1`/`on` for a window title bar, `0`/`off` to hide it; kitty's `hide_window_decorations` is read too |
 | `cursortrailms`, `cursortrailcells` | Trail duration and reach |
 
 A key that is absent keeps the value compiled into `config.h`. Colours may be written as `#rrggbb` or, as foot writes them, as bare `rrggbb`. fat reads the file when it starts, so open a new window after saving; the trail shortcuts rewrite their two keys immediately. `fat -f` and `-A` override the file for one window.
 
-In `fatconf`, every line is also a click target: click the font line to pick a font from Fontconfig, click the theme line to choose the built-in st theme or a theme file found in the kitty and foot theme directories or `./themes`, and click a button to run it. The wheel scrolls a list. <kbd>k</kbd> imports a whole kitty config (`~/.config/kitty/kitty.conf`) and <kbd>o</kbd> a whole foot config (`~/.config/foot/foot.ini`). <kbd>c</kbd> steps the opacity down through 1.0 to 0.5, <kbd>C</kbd> steps it back up, and <kbd>s</kbd> saves the file. To carry the settings to a machine where no settings file exists, export a binary:
+In `fatconf`, every line is also a click target: click the font line to pick a font from Fontconfig, click the title bar line to hide or show the window title bar, click the theme line to choose the built-in st theme or a theme file found in the kitty and foot theme directories or `./themes`, and click a button to run it. The wheel scrolls a list. <kbd>k</kbd> imports a whole kitty config (`~/.config/kitty/kitty.conf`) and <kbd>o</kbd> a whole foot config (`~/.config/foot/foot.ini`). <kbd>c</kbd> steps the opacity down through 1.0 to 0.5, <kbd>C</kbd> steps it back up, <kbd>d</kbd> hides or shows the title bar, and <kbd>s</kbd> saves the file. To carry the settings to a machine where no settings file exists, export a binary:
 
 ```sh
 fatconf export [FATBIN] OUT

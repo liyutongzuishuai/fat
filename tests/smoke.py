@@ -60,6 +60,7 @@ SETTINGS = BASELINE + """\
 color1=#cc0000
 background=#101010
 cursor=#8899aa
+decorations=0
 """
 
 # Upper bound for the cursor trail to settle. The duration is cursortrailms
@@ -620,7 +621,12 @@ def settings(t):
     t.expect_pixel(2, 3, 0x101010)
     t.send(cup(2, 4) + ESC + b"[?25h")
     t.expect_pixel(2, 4, SETTINGS_CURSOR)
-    print("settings file background, red and cursor colours are applied")
+    if xprop := shutil.which("xprop"):
+        # The file asks for no title bar, unlike the compiled-in default.
+        hints = subprocess.run([xprop, "-id", str(t.win), "_MOTIF_WM_HINTS"],
+                               check=False, stdout=subprocess.PIPE, text=True).stdout
+        assert re.search(r"0x2, 0x0, 0x0, 0x0, 0x0", hints), hints
+    print("settings file background, red, cursor colours and hidden title bar are applied")
 
 
 def history(t):

@@ -12,6 +12,10 @@
   split into the cursor and its text colour, kitty's `cursor_text_color
   background` keyword is resolved to the background colour, and a file with
   no settings at all is reported as a failure instead of a success.
+- Make the window title bar a runtime setting: `decorations=0` hides it
+  without a rebuild, kitty's `hide_window_decorations` and foot's
+  `[csd] preferred=none` are mapped onto it when a theme is imported, and
+  `fatconf` has a title bar row that a click or `d` toggles.
 - Create the settings directory, including missing parents, when saving.
 - Cover the interface with `tests/fatconf.py` (keys, mouse, both languages,
   narrow windows, every subcommand) and the published catppuccin, dracula and

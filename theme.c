@@ -275,6 +275,17 @@ themeset(FatConf *c, const char *key, const char *value)
 			fatconfset(c, "cursor_shape", value);
 		else
 			return 0;
+	} else if (!strcmp(key, "hide_window_decorations")) {
+		/* kitty asks for the opposite of what fat stores. */
+		if (!strcmp(value, "yes") || !strcmp(value, "true"))
+			fatconfset(c, "decorations", "0");
+		else if (!strcmp(value, "no") || !strcmp(value, "false"))
+			fatconfset(c, "decorations", "1");
+		else
+			return 0;
+	} else if (!strcmp(key, "preferred") && !strcmp(value, "none")) {
+		/* foot hides the title bar with csd preferred=none. */
+		fatconfset(c, "decorations", "0");
 	} else if (!strcmp(key, "font_family")) {
 		font_pattern(font, sizeof font, value, 0.);
 		fatconfset(c, "font", font);
@@ -500,6 +511,7 @@ theme_reset(FatConf *conf)
 	static const char *keys[] = {
 		"font", "font_size", "foreground", "background", "cursor",
 		"cursor_text_color", "background_opacity", "cursor_shape",
+		"decorations",
 		"color0", "color1", "color2", "color3", "color4", "color5",
 		"color6", "color7", "color8", "color9", "color10", "color11",
 		"color12", "color13", "color14", "color15",

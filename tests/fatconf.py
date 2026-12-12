@@ -174,6 +174,15 @@ def mouse(config):
         check(s.settings().get("cursor_shape") == "beam",
               "clicking the cursor row did not cycle the shape")
 
+        header = "标题栏:" if "配置" in s.text() else "Title bar:"
+        row, col = s.position(header)
+        s.click(col + 2, row)
+        check(s.settings().get("decorations") == "0",
+              "clicking the title bar row does not turn decorations off")
+        s.press("d")
+        check(s.settings().get("decorations") == "1",
+              "d does not turn the title bar back on")
+
         row, col = s.position("[Save]")
         s.click(col + 1, row)
         check("saved" in s.text(), "clicking Save reports nothing")
@@ -258,6 +267,12 @@ def subcommands(config):
     saved = Path(config) / "fat" / "themes" / "mine.conf"
     check(saved.exists(), "theme save wrote no file")
     check("mine\t" in run("theme", "list").stdout, "a saved theme is not listed")
+
+    hide = Path(config) / "hide.conf"
+    hide.write_text("hide_window_decorations yes\nbackground #010203\n")
+    check(run("import", "kitty", str(hide)).returncode == 0, "importing a kitty theme fails")
+    check("decorations=0" in run("show").stdout,
+          "hide_window_decorations is not mapped to decorations")
 
     check(run("import", "kitty", str(Path(config) / "missing.conf")).returncode != 0,
           "importing a missing file reports success")

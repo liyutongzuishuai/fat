@@ -2203,6 +2203,38 @@ confcolors(void)
 		confcolor[defaultrcs] = xstrdup(value);
 }
 
+/* "1", "on", "true", "yes" mean on; anything else that parses means off. */
+static int
+confbool(const char *value)
+{
+	if (!strcmp(value, "1") || !strcmp(value, "on") || !strcmp(value, "true") ||
+	    !strcmp(value, "yes"))
+		return 1;
+	if (!strcmp(value, "0") || !strcmp(value, "off") || !strcmp(value, "false") ||
+	    !strcmp(value, "no") || !strcmp(value, "none"))
+		return 0;
+	return -1;
+}
+
+/*
+ * The window manager draws the title bar unless the window asks it not to.
+ * "decorations" is fat's own spelling; kitty calls the opposite
+ * "hide_window_decorations" and foot hides it with csd preferred=none, which
+ * the importer stores as decorations=0, so both spellings are read here.
+ */
+static void
+confdecorations(void)
+{
+	char value[64];
+	int on;
+
+	if (confget("decorations", value, sizeof value) && (on = confbool(value)) >= 0)
+		decorations = on;
+	else if (confget("hide_window_decorations", value, sizeof value) &&
+	         (on = confbool(value)) >= 0)
+		decorations = !on;
+}
+
 static void
 confcursor(char *value)
 {
@@ -2241,6 +2273,8 @@ fatconfapply(void)
 	if (confget("cursor_shape", value, sizeof value) ||
 	    confget("cursorshape", value, sizeof value))
 		confcursor(value);
+
+	confdecorations();
 
 	if (confgetnumber("cursortrailms", &d))
 		cursortrailms = (unsigned int)MIN(d, (double)CURSOR_TRAIL_MAX_MS);

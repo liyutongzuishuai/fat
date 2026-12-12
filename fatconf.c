@@ -370,6 +370,7 @@ enum {
 	A_BACK,
 	A_ITEM,
 	A_COLORS,
+	A_DECORATIONS,
 };
 
 static const char *const label[][2] = {
@@ -387,6 +388,7 @@ static const char *const label[][2] = {
 	[A_QUIT] = {"Quit", "退出"},
 	[A_BACK] = {"Back", "返回"},
 	[A_COLORS] = {"Colours", "配色"},
+	[A_DECORATIONS] = {"Title bar", "标题栏"},
 };
 
 typedef struct {
@@ -756,11 +758,57 @@ prompt(const char *what, char *out, size_t len)
 	}
 }
 
-static void
-drawmain(int *hintrow)
+static const char *
+onoff(int on)
 {
-	char value[512], number[64], line[1024];
-	int rows;
+	return on ? (zh ? "开启" : "on") : (zh ? "关闭" : "off");
+}
+
+/* A click here means the other state, without needing the compiled default. */
+static void
+toggledecorations(void)
+{
+	char value[64];
+	int on = 1;
+
+	if (fatconfget(&conf, "decorations", value, sizeof value))
+		on = value[0] != '0';
+	on = !on;
+	fatconfset(&conf, "decorations", on ? "1" : "0");
+	fatconfsave(&conf);
+	snprintf(status, sizeof status, "%s: %s", t(A_DECORATIONS), onoff(on));
+}
+
+/* The settings rows, top to bottom; each one opens or steps its value. */
+static void
+settingsrows(int first, int last)
+{
+	char value[512], number[64];
+	int row = first;
+
+	actionrow(row++, A_FONT,
+	          valueof("font", value, sizeof value, zh ? "st 默认字体" : "st default"), A_FONT);
+	actionrow(row++, A_THEME, theme[0] ? theme : (zh ? "st（内置）" : "st (built-in)"),
+	          A_THEME);
+	snprintf(number, sizeof number, "%.1f", opacityval());
+	actionrow(row++, A_OPACITY, number, A_OPACITY);
+	actionrow(row++, A_CURSOR, valueof("cursor_shape", value, sizeof value, "block"),
+	          A_CURSOR);
+	actionrow(row++, A_DECORATIONS,
+	          onoff(valueof("decorations", value, sizeof value, "1")[0] != '0'),
+	          A_DECORATIONS);
+	actionrow(row++, A_TRAILMS, valueof("cursortrailms", value, sizeof value, "400"),
+	          A_TRAILMS);
+	if (row + 1 <= last)
+		actionrow(row++, A_TRAILCELLS,
+		          valueof("cursortrailcells", value, sizeof value, "18"), A_TRAILCELLS);
+}
+
+static void
+drawmain(void)
+{
+	char line[1024];
+	int rows, settings = 7;
 
 	frame();
 	rows = scr.rows;
@@ -772,17 +820,11 @@ drawmain(int *hintrow)
 		put(2, 1, "  %s", zh ? "点击任意一行即可修改，也可以用方向键和回车。"
 		                     : "Click any line, or use the arrow keys and Enter.");
 
-	actionrow(4, A_FONT,
-	          valueof("font", value, sizeof value, zh ? "st 默认字体" : "st default"), A_FONT);
-	actionrow(5, A_THEME, theme[0] ? theme : (zh ? "st（内置）" : "st (built-in)"), A_THEME);
-	snprintf(number, sizeof number, "%.1f", opacityval());
-	actionrow(6, A_OPACITY, number, A_OPACITY);
-	actionrow(7, A_CURSOR, valueof("cursor_shape", value, sizeof value, "block"), A_CURSOR);
-	actionrow(8, A_TRAILMS, valueof("cursortrailms", value, sizeof value, "400"), A_TRAILMS);
-	actionrow(9, A_TRAILCELLS, valueof("cursortrailcells", value, sizeof value, "18"),
-	          A_TRAILCELLS);
+	settingsrows(4, rows - 6);
 
-	preview(10);
+	/* The colour preview only appears when it does not crowd the buttons. */
+	if (4 + settings + 1 < rows - 5)
+		preview(4 + settings + 1);
 
 	{
 		static const int bar[] = {
@@ -800,14 +842,12 @@ drawmain(int *hintrow)
 	}
 
 	snprintf(line, sizeof line, "  %s",
-	         zh ? "k 导入kitty   o 导入foot   f 字体   t 主题   c 透明度   s 保存   e 导出   r 恢复st   q 退出"
-	            : "k kitty  o foot  f font  t theme  c opacity  s save  e export  r st  q quit");
+	         zh ? "k 导入kitty  o 导入foot  f 字体  t 主题  c 透明度  d 标题栏  s 保存  e 导出  r 恢复st  q 退出"
+	            : "k kitty  o foot  f font  t theme  c opacity  d title bar  s save  e export  r st  q quit");
 	put(rows - 3, 1, "%s", line);
 	put(rows - 2, 1, "  %s", conf.path);
 	put(rows - 1, 1, "  %s", imported[0] ? imported : "");
 	put(rows, 1, "");
-	if (hintrow)
-		*hintrow = 4;
 	fflush(stdout);
 }
 
@@ -985,6 +1025,9 @@ runaction(int action)
 	case A_OPACITY:
 		cycleopacity(0);
 		return 0;
+	case A_DECORATIONS:
+		toggledecorations();
+		return 0;
 	case A_CURSOR:
 		cyclecursor();
 		return 0;
@@ -1037,7 +1080,7 @@ interface(void)
 
 	rawmode();
 	for (;;) {
-		drawmain(NULL);
+		drawmain();
 		if (readkey(keys, sizeof keys) < 0)
 			break;
 		if (!strcmp(keys, "q") || keys[0] == 3)
@@ -1059,6 +1102,7 @@ interface(void)
 		case 't': index = A_THEME; break;
 		case 'c': index = A_OPACITY; break;
 		case 'C': cycleopacity(1); index = A_NONE; break;
+		case 'd': index = A_DECORATIONS; break;
 		case 's': index = A_SAVE; break;
 		case 'e': index = A_EXPORT; break;
 		case 'r': index = A_RESET; break;
