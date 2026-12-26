@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-26
 
 - Apply `cursor_shape` from the settings file: it was read after the window
   had already been given the compiled-in cursor, so `cursor_shape=beam` or
