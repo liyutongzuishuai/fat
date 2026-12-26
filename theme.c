@@ -227,7 +227,8 @@ themeset(FatConf *c, const char *key, const char *value)
 		fatconfset(c, "background", colour);
 	} else if (!strcmp(key, "cursor")) {
 		/* foot writes the cursor colour and its text colour on one line. */
-		char second[64], *space = strchr(value, ' ');
+		char second[64];
+		const char *space = strchr(value, ' ');
 		if (space) {
 			snprintf(second, sizeof second, "%s", space + 1);
 			themecolour(colour, sizeof colour, second);
@@ -327,6 +328,7 @@ themeread(const char *path, FatConf *conf, char *err, size_t errlen, int depth,
 	FILE *fp;
 	int ok = 0;
 
+	err[0] = '\0';
 	if (depth == THEMEDEPTH) {
 		snprintf(err, errlen, "%s: includes nest too deeply", path);
 		return -1;
@@ -372,7 +374,8 @@ themeread(const char *path, FatConf *conf, char *err, size_t errlen, int depth,
 			if (!*v)
 				continue;
 			themeexpand(dir, v, inc, sizeof inc);
-			themeread(inc, conf, err, errlen, depth + 1, changed);
+			if (themeread(inc, conf, err, errlen, depth + 1, changed) == 0)
+				ok = 1;
 			continue;
 		}
 		if (themeset(conf, value, v))
@@ -468,7 +471,10 @@ theme_save(FatConf *conf, const char *path, char *err, size_t errlen)
 	snprintf(dir, sizeof dir, "%s", path);
 	if ((slash = strrchr(dir, '/'))) {
 		*slash = '\0';
-		mkdir(dir, 0700);
+		if (fatconfmkdirs(dir) < 0) {
+			snprintf(err, errlen, "%s: %s", dir, strerror(errno));
+			return -1;
+		}
 	}
 	if ((size_t)snprintf(tmp, sizeof tmp, "%s.tmp", path) >= sizeof tmp ||
 	    !(fp = fopen(tmp, "w"))) {

@@ -33,26 +33,10 @@
 #define MIN(a, b)	((a) < (b) ? (a) : (b))
 #define MAX(a, b)	((a) > (b) ? (a) : (b))
 
-/* The settings the interface shows, in display order. */
-static const struct {
-	const char *key;
-	const char *name;
-} fields[] = {
-	{"font", "font"},
-	{"foreground", "foreground"},
-	{"background", "background"},
-	{"cursor", "cursor"},
-	{"cursor_text_color", "cursor text"},
-	{"background_opacity", "opacity"},
-	{"cursor_shape", "cursor shape"},
-	{"cursortrailms", "trail ms"},
-	{"cursortrailcells", "trail cells"},
-};
-
 static FatConf conf;
 static char theme[PATH_MAX];         /* the theme file in effect, or "" */
 static char imported[PATH_MAX];      /* the configuration last imported */
-static char status[512];
+static char status[PATH_MAX + 256];
 static int zh;                  /* the interface speaks Chinese */
 
 /* ---- operations -------------------------------------------------------- */
@@ -187,8 +171,16 @@ fatbin(void)
 static int
 exportbinary(const char *out)
 {
-	char err[512];
+	char err[512], dir[PATH_MAX], *slash;
 
+	if ((size_t)snprintf(dir, sizeof dir, "%s", out) < sizeof dir &&
+	    (slash = strrchr(dir, '/')) && slash != dir) {
+		*slash = '\0';
+		if (fatconfmkdirs(dir) < 0) {
+			snprintf(status, sizeof status, "%s: %s", dir, strerror(errno));
+			return -1;
+		}
+	}
 	if (fatconfembedwrite(fatbin(), out, &conf, err, sizeof err) < 0) {
 		snprintf(status, sizeof status, "%s", err);
 		return -1;
@@ -314,8 +306,13 @@ subcmd(int argc, char *argv[])
 	}
 
 	if (!strcmp(argv[0], "export")) {
+		/* export [fatbin] out: with one argument it is the output path. */
+		if (argc < 2 || argc > 3) {
+			fputs("fatconf: usage: fatconf export [fatbin] out\n", stderr);
+			return 1;
+		}
 		if ((size_t)snprintf(path, sizeof path, "%s",
-		                     argc >= 3 ? argv[2] : "./fat-configured") >= sizeof path)
+		                     argc == 3 ? argv[2] : argv[1]) >= sizeof path)
 			return 1;
 		ret = exportbinary(path);
 		if (ret)
@@ -407,8 +404,6 @@ static struct {
 	int nhit;
 	int rows, cols;
 } scr;
-
-static int zh;
 
 static void
 langinit(void)
@@ -581,8 +576,10 @@ opacityval(void)
 {
 	char value[64];
 
-	return fatconfget(&conf, "background_opacity", value, sizeof value)
-	       ? strtod(value, NULL) : 1.0;
+	if (fatconfget(&conf, "background_opacity", value, sizeof value) ||
+	    fatconfget(&conf, "alpha", value, sizeof value))
+		return strtod(value, NULL);
+	return 1.0;
 }
 
 static void
@@ -664,13 +661,6 @@ keymove(const char *keys, int *page)
 	else if (!strcmp(keys, "\033[6~"))
 		*page = 1;
 	return 0;
-}
-
-static const char *
-keyname(char *out, size_t len, int key)
-{
-	snprintf(out, len, "%s", t(key));
-	return out;
 }
 
 /* Read one key or one escape sequence; a lone Escape is not waited on long. */

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Apply `cursor_shape` from the settings file: it was read after the window
+  had already been given the compiled-in cursor, so `cursor_shape=beam` or
+  `underline` in the file did not take effect. `fat` now sets the cursor after
+  reading its settings, and a non-numeric value no longer parses as 0 (a
+  block cursor).
+- Let `fatconf export OUT` take a single output path, as the man page
+  documents; previously a single argument was ignored and the export went to
+  `./fat-configured`. `fatconf export FATBIN OUT` still works. Both `export`
+  and `fatconf theme save NAME` create missing parent directories instead of
+  failing.
+- Treat a theme whose settings all come from an `include` file as a successful
+  import instead of reporting "no font or colour settings".
+- Show `alpha=` in the interface's opacity row, so a value written as `alpha`
+  is not displayed as 1.0 while it is in effect.
 - Rework the `fatconf` interface: the main screen shows one row per setting
   and a row of buttons, every row is a click target and clears before it is
   redrawn, so nothing is left behind and a narrow window no longer breaks the

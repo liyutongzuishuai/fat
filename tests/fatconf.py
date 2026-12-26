@@ -285,7 +285,45 @@ def subcommands(config):
     result = run("import", "kitty", str(junk))
     check(result.returncode != 0, "importing a file with no settings reports success")
     check("no font or colour settings" in result.stderr, "the failure is not explained")
+
+    # An include that carries the settings is enough: the including file may
+    # set nothing itself.
+    inner = Path(config) / "inner.conf"
+    inner.write_text("background #101010\nforeground #ffffff\n")
+    outer = Path(config) / "outer.conf"
+    outer.write_text("include inner.conf\n")
+    result = run("import", "kitty", str(outer))
+    check(result.returncode == 0, ("a file that only includes settings fails", result.stderr))
+    check("background=#101010" in run("show").stdout,
+          "the included settings were not applied")
     print("subcommands: show, font, import, theme and their errors OK")
+
+
+def files(config):
+    """theme save and export write into directories that do not exist yet."""
+    env = dict(os.environ, XDG_CONFIG_HOME=str(Path(config) / "fresh"),
+               FATCONF_LANG="en")
+
+    def run(*args):
+        return subprocess.run([FATCONF, *args], env=env, capture_output=True, text=True)
+
+    result = run("theme", "save", "mine")
+    saved = Path(config) / "fresh" / "fat" / "themes" / "mine.conf"
+    check(result.returncode == 0 and saved.exists(),
+          ("theme save did not create the themes directory", result.stderr))
+
+    # The fat binary sits next to fatconf, so exporting needs no FAT_BIN.
+    out = Path(config) / "out" / "fat-exported"
+    result = run("export", str(out))
+    check(result.returncode == 0 and out.exists(),
+          ("export with only an output path failed", result.stderr))
+
+    fatbin = Path(FATCONF).with_name("fat")
+    if fatbin.exists():
+        result = run("export", str(fatbin), str(out))
+        check(result.returncode == 0 and out.exists(),
+              ("export with a binary and an output path failed", result.stderr))
+    print("files: theme save and export create their directories OK")
 
 
 def main(fatconf):
@@ -294,7 +332,7 @@ def main(fatconf):
     with tempfile.TemporaryDirectory(prefix="fatconf-keys-") as config:
         keys_and_actions(config)
     for name, fn in (("mouse", mouse), ("chinese", chinese),
-                     ("subcommands", subcommands)):
+                     ("subcommands", subcommands), ("files", files)):
         with tempfile.TemporaryDirectory(prefix=f"fatconf-{name}-") as config:
             fn(config)
     print("fatconf: keys, mouse, Chinese and subcommands OK")

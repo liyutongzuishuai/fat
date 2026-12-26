@@ -2244,8 +2244,8 @@ confcursor(char *value)
 		cursorshape = 6;
 	else if (!strcmp(value, "underline"))
 		cursorshape = 4;
-	else if (BETWEEN(atoi(value), 0, 7))
-		cursorshape = (unsigned int)atoi(value);
+	else if (value[0] >= '0' && value[0] <= '7' && !value[1])
+		cursorshape = (unsigned int)(value[0] - '0');
 }
 
 static void
@@ -2832,7 +2832,6 @@ main(int argc, char *argv[])
 {
 	xw.l = xw.t = 0;
 	xw.isfixed = False;
-	xsetcursor(cursorshape);
 
 	ARGBEGIN {
 	case 'A': {
@@ -2893,6 +2892,8 @@ main(int argc, char *argv[])
 
 run:
 	fatconfapply();
+	/* cursor_shape is a setting, so apply it after the file has been read. */
+	xsetcursor(cursorshape);
 
 	if (argc > 0) /* eat all remaining arguments */
 		opt_cmd = argv;

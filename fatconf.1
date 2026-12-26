@@ -151,6 +151,7 @@ restores the compiled-in st theme.
 .BI "theme save " name
 Save the current settings as the theme file
 .IR "$XDG_CONFIG_HOME/fat/themes/NAME.conf" .
+Missing parent directories are created.
 .TP
 .BI "import kitty " "[path]"
 Import a kitty configuration and save the settings. Without
@@ -192,6 +193,9 @@ Copy the fat binary
 to
 .I out
 and append the settings.
+With one argument,
+.I out
+is that argument.
 .I fatbin
 defaults to
 .BR $FAT_BIN ,
@@ -201,6 +205,9 @@ then
 .B fat
 in
 .BR PATH .
+Missing parent directories of
+.I out
+are created.
 .TP
 .BR \-h ", " \-\-help
 Print usage information and exit.

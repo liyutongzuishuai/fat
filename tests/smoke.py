@@ -629,6 +629,21 @@ def settings(t):
     print("settings file background, red, cursor colours and hidden title bar are applied")
 
 
+def cursor_shape(t):
+    """cursor_shape=beam draws a two-pixel bar at the left of the cell."""
+    t.focus()
+    t.send(ESC + b"[0m" + ESC + b"[?25h" + cup(3, 4))
+    limit = time.monotonic() + 0.7
+    while True:
+        cell = t.capture_row(3)[3 * t.cw:4 * t.cw]
+        if cell[0] == 0x8899aa and cell[1] == 0x8899aa:
+            break
+        assert time.monotonic() < limit, cell
+        time.sleep(0.005)
+    assert all(v == 0x101010 for v in cell[2:]), cell
+    print("settings file cursor_shape=beam draws a beam OK")
+
+
 def history(t):
     if XTST is None:
         print("Scrollback keyboard and wheel checks skipped: libXtst not installed")
@@ -722,6 +737,11 @@ if __name__ == "__main__":
             write_settings(config, SETTINGS)
             with terminal(fat, config=config) as t:
                 settings(t)
+        with tempfile.TemporaryDirectory(prefix="fat-cursor-") as config:
+            write_settings(config, "cursor_shape=beam\nbackground=#101010\n"
+                                    "cursor=#8899aa\n")
+            with terminal(fat, "-A", "1", "-N", config=config) as t:
+                cursor_shape(t)
         # The trail checks poll for a white cursor against a dark background,
         # so they use the baseline instead of the compiled-in theme.
         with tempfile.TemporaryDirectory(prefix="fat-trail-") as config:

@@ -207,21 +207,25 @@ static void FATCONFUNUSED
 fatconfunset(FatConf *c, const char *key)
 {
 	size_t klen = strlen(key), end;
-	int i;
+	int i, removed;
 
-	for (i = 0; i < c->nline; i++) {
-		if (c->line[i].klen != klen ||
-		    memcmp(c->buf + c->line[i].koff, key, klen))
-			continue;
-		end = c->line[i].voff + c->line[i].vlen;
-		if (end < c->len && c->buf[end] == '\n')
-			end++;
-		memmove(c->buf + c->line[i].koff, c->buf + end, c->len - end + 1);
-		c->len -= end - c->line[i].koff;
-		c->buf[c->len] = '\0';
-		fatconfindex(c);
-		return;
-	}
+	do {
+		removed = 0;
+		for (i = 0; i < c->nline; i++) {
+			if (c->line[i].klen != klen ||
+			    memcmp(c->buf + c->line[i].koff, key, klen))
+				continue;
+			end = c->line[i].voff + c->line[i].vlen;
+			if (end < c->len && c->buf[end] == '\n')
+				end++;
+			memmove(c->buf + c->line[i].koff, c->buf + end, c->len - end + 1);
+			c->len -= end - c->line[i].koff;
+			c->buf[c->len] = '\0';
+			fatconfindex(c);
+			removed = 1;
+			break;
+		}
+	} while (removed);
 }
 
 /* Copy every setting of src over dst, leaving dst's other settings alone. */
