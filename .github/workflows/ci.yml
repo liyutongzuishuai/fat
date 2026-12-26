@@ -25,10 +25,7 @@ jobs:
       - name: Build and test under Xvfb
         run: make -j2 check-x11
       - name: Check the settings interface and binary export
-        run: |
-          xvfb-run -a python3 tests/settings.py ./fat ./fatconf
-          python3 tests/fatconf.py ./fatconf
-          xvfb-run -a python3 tests/themes.py ./fat ./fatconf
+        run: make -j2 check-settings
       - name: Check staged install
         run: |
           make DESTDIR="$RUNNER_TEMP/fat-stage" install
