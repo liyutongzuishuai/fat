@@ -86,7 +86,7 @@ dist: clean
 		config.def.h fat.info fat.1 fatconf.1 fat.desktop icon.h $(HDR) $(SRC)\
 		$(CHDR) $(CSRC) fat-$(VERSION)
 	cp docs/faq.md docs/screenshot.jpg docs/image-preview.jpg\
-		docs/upstream-legacy.txt fat-$(VERSION)/docs
+		docs/demo.gif docs/upstream-legacy.txt fat-$(VERSION)/docs
 	cp icons/fat.svg icons/fat-*.png fat-$(VERSION)/icons
 	cp tools/mkicon.py fat-$(VERSION)/tools
 	cp $(TESTS) fat-$(VERSION)/tests

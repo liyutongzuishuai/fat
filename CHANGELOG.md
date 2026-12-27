@@ -60,6 +60,8 @@
   instead of a generic terminal.
 - Replace the README illustration with screenshots taken from a real
   session, including an image preview from yazi and the new icon.
+- Add a demo GIF to the README showing fastfetch, an image drawn with
+  `kitten icat --transfer-mode=stream`, and the fading cursor trail.
 - Scroll the history while a selection is dragged past the top or bottom edge
   of the window, so a copy can span more than one screen. The pointer is
   grabbed for the duration of the drag, and the button state comes from the

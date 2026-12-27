@@ -8,6 +8,8 @@
 
 fat (*fuck al termial*) is a terminal emulator built on [suckless st](https://st.suckless.org/) for Linux desktops running X11 or XWayland. It pairs the original st look with inline graphics and a fading cursor trail. It uses C, Xft, and XRender, not OpenGL or a GUI toolkit.
 
+![fat showing fastfetch, an image drawn with kitten icat, and the cursor trail](docs/demo.gif)
+
 ![fat running fastfetch over a wallpaper](docs/screenshot.jpg)
 
 ## What it includes

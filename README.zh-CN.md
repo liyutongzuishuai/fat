@@ -8,6 +8,8 @@
 
 fat（*fuck al termial*）基于 [suckless st](https://st.suckless.org/)，运行于 Linux 的 X11 或 XWayland，不依赖 OpenGL、GUI 工具包或 Foot。默认是 st 的原始外观：上游 st 配色（黑色背景、gray90 前景）、12 像素的 Liberation Mono、1 像素边框、窗口装饰和不透明背景；字体缺失时会回退到等宽字体。光标立即到位，拖尾默认 400 ms、向后延伸 18 列；<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>[</kbd>/<kbd>]</kbd> 以 100 ms 为步长调整时长，<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>,</kbd>/<kbd>.</kbd> 以 2 列为步长调整长度，两者都写入 `$XDG_CONFIG_HOME/fat/config` 永久保存。静止时不为动画刷新。
 
+![fat 运行 fastfetch、用 kitten icat 显示图片并展示光标拖尾](docs/demo.gif)
+
 ![fat 在壁纸上的窗口，正在运行 fastfetch](docs/screenshot.jpg)
 
 ## 安装与运行
